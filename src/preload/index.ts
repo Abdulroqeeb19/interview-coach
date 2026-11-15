@@ -1,10 +1,32 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { IpcRendererEvent } from "electron";
 import type { Api } from "../shared/types";
+
+function subscribe<T>(channel: string, callback: (value: T) => void): () => void {
+  const listener = (_event: IpcRendererEvent, value: T) => callback(value);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
 
 const api: Api = {
   getSettings: () => ipcRenderer.invoke("settings:get"),
   saveSettings: (patch) => ipcRenderer.invoke("settings:save", patch),
   toggleOverlay: () => ipcRenderer.invoke("overlay:toggle"),
+  startListening: () => ipcRenderer.invoke("listen:start"),
+  stopListening: () => ipcRenderer.invoke("listen:stop"),
+  toggleListening: () => ipcRenderer.invoke("listen:toggle"),
+  testAudio: () => ipcRenderer.invoke("audio:test"),
+  captureReady: () => ipcRenderer.send("capture:ready"),
+  captureStarted: (sampleRate) => ipcRenderer.send("capture:started", sampleRate),
+  captureTestStarted: () => ipcRenderer.send("capture:test-started"),
+  captureFailed: (error) => ipcRenderer.send("capture:failed", error),
+  captureEnded: () => ipcRenderer.send("capture:ended"),
+  sendAudio: (chunk) => ipcRenderer.send("capture:audio", chunk),
+  onCaptureStart: (callback) => subscribe("capture:start", callback),
+  onCaptureTest: (callback) => subscribe("capture:test", callback),
+  onCaptureStop: (callback) => subscribe("capture:stop", callback),
+  onListenerStatus: (callback) => subscribe("listener:status", callback),
+  onHotkeys: (callback) => subscribe("hotkeys:changed", callback),
 };
 
 contextBridge.exposeInMainWorld("api", api);

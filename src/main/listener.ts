@@ -1,0 +1,230 @@
+import type { BrowserWindow } from "electron";
+import { openDeepgram, type DeepgramSession } from "./deepgram";
+import { keyFor } from "./store";
+import type { AudioTestResult, ErrorInfo, ListenerStatus } from "../shared/types";
+
+const START_TIMEOUT_MS = 15_000;
+const TEST_START_TIMEOUT_MS = 10_000;
+const TEST_CAPTURE_MS = 2_500;
+const MAX_FINALS = 6;
+
+type TestRun = {
+  sumSquares: number;
+  samples: number;
+  startTimer?: NodeJS.Timeout;
+  measureTimer?: NodeJS.Timeout;
+  finish: (result: AudioTestResult) => void;
+};
+
+const idle = (): ListenerStatus => ({
+  state: "idle",
+  startedAt: null,
+  error: null,
+  finals: [],
+  interim: "",
+});
+
+let status = idle();
+let session: DeepgramSession | null = null;
+let sessionKey = "";
+let startTimer: NodeJS.Timeout | undefined;
+let test: TestRun | null = null;
+let host: BrowserWindow | null = null;
+let publish: (next: ListenerStatus) => void = () => {};
+
+export function setListenerPublisher(fn: (next: ListenerStatus) => void): void {
+  publish = fn;
+}
+
+export function listenerStatus(): ListenerStatus {
+  return status;
+}
+
+function push(next: ListenerStatus): ListenerStatus {
+  status = next;
+  publish(status);
+  return status;
+}
+
+function sendToHost(channel: string): void {
+  if (host && !host.isDestroyed()) host.webContents.send(channel);
+}
+
+function fail(error: ErrorInfo): ListenerStatus {
+  if (status.state !== "starting" && status.state !== "listening") return status;
+  clearTimeout(startTimer);
+  if (session) {
+    session.close();
+    session = null;
+  }
+  sessionKey = "";
+  sendToHost("capture:stop");
+  return push({ ...status, state: "error", startedAt: null, error });
+}
+
+export async function startListening(hostWindow: BrowserWindow | null): Promise<ListenerStatus> {
+  if (status.state === "starting" || status.state === "listening") return status;
+  if (test) return status;
+
+  host = hostWindow;
+  push({ state: "starting", startedAt: null, error: null, finals: [], interim: "" });
+
+  const key = await keyFor("deepgram");
+  if (!key) {
+    return fail({
+      code: "no-key",
+      message: "No Deepgram key is saved.",
+      hint: "Open Settings and paste your Deepgram API key.",
+    });
+  }
+  if (listenerStatus().state !== "starting") return listenerStatus();
+  if (!host) {
+    return fail({
+      code: "overlay-unavailable",
+      message: "The overlay did not load, so audio capture could not start.",
+      hint: "Show the overlay from the tray, then start again.",
+    });
+  }
+
+  sessionKey = key;
+  startTimer = setTimeout(() => {
+    fail({
+      code: "capture-timeout",
+      message: "System audio did not start in time.",
+      hint: "Try again, or use Test system audio in Settings to check the capture path.",
+    });
+  }, START_TIMEOUT_MS);
+  host.webContents.send("capture:start");
+  return status;
+}
+
+export async function stopListening(): Promise<ListenerStatus> {
+  clearTimeout(startTimer);
+  if (test) test.finish({ ok: false, levelDb: -100, message: "Test cancelled." });
+  if (session) {
+    session.close();
+    session = null;
+  }
+  sessionKey = "";
+  sendToHost("capture:stop");
+  return push({ ...status, state: "idle", startedAt: null, error: null, interim: "" });
+}
+
+export function clearTranscript(): void {
+  push({ ...status, finals: [], interim: "" });
+}
+
+export function captureStarted(sampleRate: number): void {
+  if (status.state !== "starting" || !sessionKey || session) return;
+  clearTimeout(startTimer);
+
+  session = openDeepgram(sessionKey, sampleRate, {
+    onOpen: () => {
+      if (status.state !== "starting") return;
+      push({ ...status, state: "listening", startedAt: Date.now(), error: null });
+    },
+    onTranscript: (text, final) => {
+      if (final) {
+        push({ ...status, finals: [...status.finals, text].slice(-MAX_FINALS), interim: "" });
+      } else {
+        push({ ...status, interim: text });
+      }
+    },
+    onUtteranceEnd: () => {
+      if (!status.interim) return;
+      push({ ...status, finals: [...status.finals, status.interim].slice(-MAX_FINALS), interim: "" });
+    },
+    onError: (error) => fail(error),
+    onClose: () => {
+      fail({
+        code: "deepgram-closed",
+        message: "Deepgram closed the connection.",
+        hint: "Start listening again to continue.",
+      });
+    },
+  });
+}
+
+export function captureFailed(error: ErrorInfo): void {
+  if (test) {
+    test.finish({ ok: false, levelDb: -100, message: `${error.message} ${error.hint}` });
+    return;
+  }
+  fail(error);
+}
+
+export function captureEnded(): void {
+  if (test) {
+    test.finish({ ok: false, levelDb: -100, message: "System audio capture ended." });
+    return;
+  }
+  fail({
+    code: "capture-ended",
+    message: "System audio capture ended.",
+    hint: "Start listening again and keep the call playing through your speakers.",
+  });
+}
+
+export function audioChunk(chunk: Buffer): void {
+  if (test) {
+    for (let i = 0; i + 1 < chunk.length; i += 2) {
+      const sample = chunk.readInt16LE(i) / 32768;
+      test.sumSquares += sample * sample;
+      test.samples += 1;
+    }
+    return;
+  }
+  session?.send(chunk);
+}
+
+export async function testCapture(hostWindow: BrowserWindow | null): Promise<AudioTestResult> {
+  if (status.state === "starting" || status.state === "listening") {
+    return { ok: false, levelDb: -100, message: "Stop listening before testing system audio." };
+  }
+  if (test) return { ok: false, levelDb: -100, message: "A test is already running." };
+  if (!hostWindow) {
+    return { ok: false, levelDb: -100, message: "The overlay is not ready. Show it, then try again." };
+  }
+
+  host = hostWindow;
+  return new Promise<AudioTestResult>((resolve) => {
+    const run: TestRun = { sumSquares: 0, samples: 0, finish: () => {} };
+    const finish = (result: AudioTestResult) => {
+      if (test !== run) return;
+      clearTimeout(run.startTimer);
+      clearTimeout(run.measureTimer);
+      test = null;
+      sendToHost("capture:stop");
+      resolve(result);
+    };
+    run.finish = finish;
+    run.startTimer = setTimeout(() => {
+      finish({
+        ok: false,
+        levelDb: -100,
+        message: "Timed out waiting for system audio. Try again.",
+      });
+    }, TEST_START_TIMEOUT_MS);
+    test = run;
+    hostWindow.webContents.send("capture:test");
+  });
+}
+
+export function testStarted(): void {
+  if (!test) return;
+  clearTimeout(test.startTimer);
+  test.measureTimer = setTimeout(() => {
+    if (!test) return;
+    const { sumSquares, samples } = test;
+    const rms = samples ? Math.sqrt(sumSquares / samples) : 0;
+    const levelDb = samples ? Math.max(-100, 20 * Math.log10(rms)) : -100;
+    const ok = levelDb > -55;
+    test.finish({
+      ok,
+      levelDb,
+      message: ok
+        ? `Heard system audio (${levelDb.toFixed(0)} dBFS).`
+        : "No system audio detected. Play a video or music, then test again.",
+    });
+  }, TEST_CAPTURE_MS);
+}

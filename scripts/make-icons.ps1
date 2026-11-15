@@ -11,7 +11,7 @@ function New-RoundedPath([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) 
   return $path
 }
 
-function New-Mark([int]$size, [string]$outPath) {
+function New-Mark([int]$size, [string]$outPath, [string]$barColor, [switch]$Background) {
   $barCount = if ($size -ge 64) { 5 } else { 3 }
   $heights = if ($barCount -eq 5) { @(0.18, 0.34, 0.48, 0.34, 0.18) } else { @(0.28, 0.48, 0.28) }
 
@@ -20,37 +20,41 @@ function New-Mark([int]$size, [string]$outPath) {
   $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
   $g.Clear([System.Drawing.Color]::Transparent)
 
-  $pad = [float]($size * 0.06)
-  $bg = New-RoundedPath $pad $pad ($size - 2 * $pad) ($size - 2 * $pad) ($size * 0.22)
-  $bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml('#0E1116'))
-  $g.FillPath($bgBrush, $bg)
+  if ($Background) {
+    $pad = [float]($size * 0.06)
+    $bg = New-RoundedPath $pad $pad ($size - 2 * $pad) ($size - 2 * $pad) ($size * 0.22)
+    $bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml('#0E1116'))
+    $g.FillPath($bgBrush, $bg)
+    $bg.Dispose()
+    $bgBrush.Dispose()
+  }
 
   $barW = [float]($size * 0.07)
   $gap = [float]($size * 0.08)
   $total = $barCount * $barW + ($barCount - 1) * $gap
   $startX = ($size - $total) / 2
   $midY = $size / 2
-  $mint = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml('#7CFFB2'))
+  $brush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml($barColor))
 
   for ($i = 0; $i -lt $barCount; $i++) {
     $h = $heights[$i] * $size
     $x = $startX + $i * ($barW + $gap)
     $y = $midY - $h / 2
     $bar = New-RoundedPath $x $y $barW $h ($barW / 2)
-    $g.FillPath($mint, $bar)
+    $g.FillPath($brush, $bar)
     $bar.Dispose()
   }
 
   $bmp.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)
   $g.Dispose()
   $bmp.Dispose()
-  $bg.Dispose()
-  $bgBrush.Dispose()
-  $mint.Dispose()
+  $brush.Dispose()
   Write-Output "wrote $outPath"
 }
 
 $root = Join-Path $PSScriptRoot '..\resources'
 New-Item -ItemType Directory -Force -Path $root | Out-Null
-New-Mark 512 (Join-Path $root 'icon.png')
-New-Mark 32 (Join-Path $root 'tray.png')
+New-Mark 512 (Join-Path $root 'icon.png') '#7CFFB2' -Background
+# Tray glyphs are transparent: mint on a dark taskbar, near-black on a light one.
+New-Mark 32 (Join-Path $root 'tray-light.png') '#7CFFB2'
+New-Mark 32 (Join-Path $root 'tray-dark.png') '#0E1116'

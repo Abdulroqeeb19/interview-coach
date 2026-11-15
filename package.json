@@ -11,6 +11,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "check:keys": "tsc src/main/store.ts --outDir .tmp --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --types node && electron scripts/key-store-check.cjs",
     "package": "electron-vite build && electron-builder --win --publish never"
   },
@@ -19,14 +20,19 @@
     "@types/node": "^24.10.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^5.2.0",
-    "electron": "^45.3.1",
+    "electron": "45.3.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
-    "vite": "^8.1.5"
+    "vite": "^8.1.5",
+    "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "ws": "^8.23.0"
   }
 }

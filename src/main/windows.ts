@@ -9,6 +9,24 @@ const OVERLAY_HEIGHT = 260;
 let overlay: BrowserWindow | null = null;
 let settings: BrowserWindow | null = null;
 let moveTimer: NodeJS.Timeout | undefined;
+let topmostTimer: NodeJS.Timeout | undefined;
+let overlayReady = false;
+const readyWaiters: Array<() => void> = [];
+const closeHandlers = new Set<() => void>();
+
+function harden(win: BrowserWindow): void {
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event) => event.preventDefault());
+}
+
+function keepOnTop(): void {
+  if (topmostTimer) return;
+  // Some apps grab the topmost slot for themselves; re-assert ours so the panel stays visible.
+  topmostTimer = setInterval(() => {
+    if (overlay?.isVisible()) overlay.setAlwaysOnTop(true, "screen-saver");
+  }, 5_000);
+  topmostTimer.unref();
+}
 
 function load(win: BrowserWindow, hash: string): void {
   const devUrl = process.env.ELECTRON_RENDERER_URL;
@@ -94,6 +112,8 @@ export function createOverlayWindow(): BrowserWindow {
 
   const saved = overlayPosition();
   const { x, y } = savedPositionIsUsable(saved) ? saved : defaultPosition();
+  overlayReady = false;
+  keepOnTop();
 
   overlay = new BrowserWindow({
     x,
@@ -125,6 +145,19 @@ export function createOverlayWindow(): BrowserWindow {
   overlay.setContentProtection(true);
   overlay.setSkipTaskbar(true);
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  harden(overlay);
+
+  overlay.webContents.on("did-start-loading", () => {
+    const wasReady = overlayReady;
+    overlayReady = false;
+    // A reload drops the old MediaStream without an "ended" event, so treat it as capture lost.
+    if (wasReady) for (const handler of closeHandlers) handler();
+  });
+
+  overlay.webContents.on("render-process-gone", () => {
+    overlayReady = false;
+    overlay?.destroy();
+  });
 
   overlay.on("move", () => {
     if (moveTimer) clearTimeout(moveTimer);
@@ -137,6 +170,8 @@ export function createOverlayWindow(): BrowserWindow {
 
   overlay.on("closed", () => {
     overlay = null;
+    overlayReady = false;
+    for (const handler of closeHandlers) handler();
   });
 
   overlay.once("ready-to-show", () => {
@@ -174,6 +209,7 @@ export function openSettingsWindow(): BrowserWindow {
   });
 
   settings.setMenuBarVisibility(false);
+  harden(settings);
   settings.once("ready-to-show", () => {
     settings?.show();
     if (settings) void smokeCapture(settings, process.env.SMOKE_CAPTURE_SETTINGS);
@@ -188,6 +224,41 @@ export function openSettingsWindow(): BrowserWindow {
 
 export function applyClickThrough(): void {
   overlay?.setIgnoreMouseEvents(isClickThrough(), { forward: true });
+}
+
+export function overlayWindow(): BrowserWindow | null {
+  return overlay;
+}
+
+export function onOverlayClosed(handler: () => void): void {
+  closeHandlers.add(handler);
+}
+
+export function overlayCaptureReady(): void {
+  overlayReady = true;
+  for (const resolve of readyWaiters.splice(0)) resolve();
+}
+
+function waitForOverlayReady(timeoutMs = 15_000): Promise<boolean> {
+  if (overlay && overlayReady) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    readyWaiters.push(() => finish(true));
+  });
+}
+
+/** Returns the overlay once its renderer can host audio capture, or null if it never loaded. */
+export async function overlayForCapture(): Promise<BrowserWindow | null> {
+  const win = overlay ?? createOverlayWindow();
+  if (overlayReady) return win;
+  return (await waitForOverlayReady()) ? win : null;
 }
 
 export function overlayIsVisible(): boolean {

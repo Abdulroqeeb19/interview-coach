@@ -3,7 +3,7 @@ const { app } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { initSettings, applyPatch, keyFor, publicSettings } = require("../.tmp/main/store.js");
+const { initSettings, applyPatch, keyFor, publicSettings, hotkeyConfig } = require("../.tmp/main/store.js");
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -32,6 +32,29 @@ app
     await applyPatch({ clickThrough: false });
     assert((await publicSettings()).clickThrough === false, "click-through did not persist");
     assert(JSON.parse(fs.readFileSync(file, "utf8")).clickThrough === false, "click-through not on disk");
+
+    await applyPatch({ hotkeys: { listen: "shift+ctrl+k" } });
+    assert(hotkeyConfig().listen === "Control+Shift+K", "hotkey did not normalize");
+    assert(hotkeyConfig().toggle === "Control+Shift+Space", "default hotkey changed");
+    assert(JSON.parse(fs.readFileSync(file, "utf8")).hotkeys.listen === "Control+Shift+K", "hotkey not on disk");
+
+    let rejected = false;
+    try {
+      await applyPatch({ hotkeys: { listen: "not-a-shortcut" } });
+    } catch {
+      rejected = true;
+    }
+    assert(rejected, "invalid hotkey was accepted");
+    rejected = false;
+    try {
+      await applyPatch({ hotkeys: { listen: "Control+Shift+Space" } });
+    } catch {
+      rejected = true;
+    }
+    assert(rejected, "duplicate hotkey was accepted");
+
+    await applyPatch({ hotkeys: { listen: null } });
+    assert(hotkeyConfig().listen === "Control+Shift+L", "hotkey did not reset");
 
     fs.rmSync(dir, { recursive: true, force: true });
     console.log("key-store check passed");

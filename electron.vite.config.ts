@@ -1,6 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "electron-vite";
+import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import type { Plugin } from "vite";
 
 const CSP = [
@@ -27,7 +27,9 @@ const cspPlugin: Plugin = {
 };
 
 export default defineConfig({
-  main: {},
+  main: {
+    plugins: [externalizeDepsPlugin()],
+  },
   preload: {},
   renderer: {
     plugins: [react(), tailwindcss(), cspPlugin],

@@ -5,6 +5,11 @@ directories:
   output: release
 files:
   - out/**/*
+extraResources:
+  - from: resources/tray-light.png
+    to: tray-light.png
+  - from: resources/tray-dark.png
+    to: tray-dark.png
 win:
   icon: resources/icon.png
   target:
