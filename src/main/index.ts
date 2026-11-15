@@ -19,17 +19,21 @@ import type { ErrorInfo, HotkeyStatus, ListenerStatus } from "../shared/types";
 import { classifyCaptureError } from "../shared/audio-errors";
 import {
   audioChunk,
+  answerNow,
   captureEnded,
   captureFailed,
   captureStarted,
   clearTranscript,
+  dropForTest,
   listenerStatus,
+  refreshAnswerAvailability,
   setListenerPublisher,
   startListening,
   stopListening,
   testCapture,
   testStarted,
 } from "./listener";
+import { answerStatus, previewAnswer, setAnswerPublisher } from "./answers";
 import {
   applyPatch,
   hotkeyConfig,
@@ -63,6 +67,7 @@ const settingsView = async () => ({
   overlayVisible: overlayIsVisible(),
   version: app.getVersion(),
   listener: listenerStatus(),
+  answer: answerStatus(),
 });
 
 function broadcast(channel: string, payload: unknown): void {
@@ -164,6 +169,11 @@ function registerHotkeys(): void {
     },
     clickThrough: () => setClickThrough(!isClickThrough()),
     listen: () => void toggleListening(),
+    answer: () => {
+      showOverlay();
+      refreshTray();
+      void answerNow();
+    },
     panic,
   };
 
@@ -236,6 +246,7 @@ function registerIpc(): void {
     const before = JSON.stringify(hotkeyConfig());
     await applyPatch(patch);
     if (JSON.stringify(hotkeyConfig()) !== before) registerHotkeys();
+    await refreshAnswerAvailability();
     applyClickThrough();
     refreshTray();
     return settingsView();
@@ -251,6 +262,9 @@ function registerIpc(): void {
   ipcMain.handle("listen:stop", () => stopListening());
   ipcMain.handle("listen:toggle", () => toggleListening());
   ipcMain.handle("listen:status", () => listenerStatus());
+  ipcMain.handle("answer:now", () => answerNow());
+  ipcMain.handle("answer:preview", () => previewAnswer());
+  ipcMain.handle("answer:status", () => answerStatus());
 
   ipcMain.handle("audio:test", async () => {
     const host = await overlayForCapture();
@@ -326,6 +340,12 @@ if (!gotLock) {
         refreshTray();
       }
     });
+    setAnswerPublisher((status) => {
+      if (process.env.SMOKE_ANSWER_LOG) {
+        appendFileSync(process.env.SMOKE_ANSWER_LOG, `${JSON.stringify(status)}\n`);
+      }
+      broadcast("answer:status", status);
+    });
     onOverlayClosed(() => captureEnded());
     createOverlayWindow();
     if (process.env.SMOKE_CAPTURE_SETTINGS) openSettingsWindow();
@@ -356,8 +376,36 @@ if (!gotLock) {
             writeFileSync(process.env.SMOKE_LISTEN_RESULT, JSON.stringify(stopped));
           }
           console.log(`[smoke] listen stop ${JSON.stringify(stopped)}`);
+          app.quit();
         }, Number(process.env.SMOKE_LISTEN_MS ?? 12_000));
       }, 3_000);
+    }
+
+    if (process.env.SMOKE_RECONNECT_TEST) {
+      setTimeout(async () => {
+        const started = await startListening(await overlayForCapture());
+        console.log(`[smoke] reconnect start ${JSON.stringify(started)}`);
+        setTimeout(() => console.log(`[smoke] reconnect drop ${dropForTest()}`), 6_000);
+        setTimeout(async () => {
+          const stopped = await stopListening();
+          if (process.env.SMOKE_RECONNECT_RESULT) {
+            writeFileSync(process.env.SMOKE_RECONNECT_RESULT, JSON.stringify(stopped));
+          }
+          console.log(`[smoke] reconnect stop ${JSON.stringify(stopped)}`);
+          app.quit();
+        }, Number(process.env.SMOKE_RECONNECT_MS ?? 16_000));
+      }, 3_000);
+    }
+
+    if (process.env.SMOKE_ANSWER_TEST) {
+      setTimeout(async () => {
+        const result = await previewAnswer();
+        if (process.env.SMOKE_ANSWER_RESULT) {
+          writeFileSync(process.env.SMOKE_ANSWER_RESULT, JSON.stringify(result));
+        }
+        console.log(`[smoke] answer ${JSON.stringify(result)}`);
+        if (!process.env.SMOKE_CAPTURE) app.quit();
+      }, 2_500);
     }
   });
 

@@ -15,6 +15,8 @@ const api: Api = {
   startListening: () => ipcRenderer.invoke("listen:start"),
   stopListening: () => ipcRenderer.invoke("listen:stop"),
   toggleListening: () => ipcRenderer.invoke("listen:toggle"),
+  answerNow: () => ipcRenderer.invoke("answer:now"),
+  previewAnswer: () => ipcRenderer.invoke("answer:preview"),
   testAudio: () => ipcRenderer.invoke("audio:test"),
   captureReady: () => ipcRenderer.send("capture:ready"),
   captureStarted: (sampleRate) => ipcRenderer.send("capture:started", sampleRate),
@@ -26,6 +28,7 @@ const api: Api = {
   onCaptureTest: (callback) => subscribe("capture:test", callback),
   onCaptureStop: (callback) => subscribe("capture:stop", callback),
   onListenerStatus: (callback) => subscribe("listener:status", callback),
+  onAnswerStatus: (callback) => subscribe("answer:status", callback),
   onHotkeys: (callback) => subscribe("hotkeys:changed", callback),
 };
 

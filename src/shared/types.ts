@@ -6,6 +6,7 @@ export type PublicSettings = {
   hasDeepgramKey: boolean;
   hasGroqKey: boolean;
   clickThrough: boolean;
+  profile: string;
 };
 
 export type HotkeyStatus = {
@@ -22,6 +23,7 @@ export type SettingsPatch = {
   groqKey?: string | null;
   clickThrough?: boolean;
   hotkeys?: HotkeysPatch;
+  profile?: string;
 };
 
 export type ErrorInfo = {
@@ -38,6 +40,17 @@ export type ListenerStatus = {
   error: ErrorInfo | null;
   finals: string[];
   interim: string;
+  reconnecting: boolean;
+};
+
+export type AnswerState = "idle" | "thinking" | "streaming" | "ready" | "error";
+
+export type AnswerStatus = {
+  state: AnswerState;
+  question: string;
+  text: string;
+  error: ErrorInfo | null;
+  startedAt: number | null;
 };
 
 export type AudioTestResult = {
@@ -53,6 +66,7 @@ export type SettingsView = PublicSettings & {
   overlayVisible: boolean;
   version: string;
   listener: ListenerStatus;
+  answer: AnswerStatus;
 };
 
 export type Api = {
@@ -62,6 +76,8 @@ export type Api = {
   startListening(): Promise<ListenerStatus>;
   stopListening(): Promise<ListenerStatus>;
   toggleListening(): Promise<ListenerStatus>;
+  answerNow(): Promise<AnswerStatus>;
+  previewAnswer(): Promise<AnswerStatus>;
   testAudio(): Promise<AudioTestResult>;
   captureReady(): void;
   captureStarted(sampleRate: number): void;
@@ -73,6 +89,7 @@ export type Api = {
   onCaptureTest(callback: () => void): () => void;
   onCaptureStop(callback: () => void): () => void;
   onListenerStatus(callback: (status: ListenerStatus) => void): () => void;
+  onAnswerStatus(callback: (status: AnswerStatus) => void): () => void;
   onHotkeys(callback: (hotkeys: HotkeyStatus[]) => void): () => void;
 };
 

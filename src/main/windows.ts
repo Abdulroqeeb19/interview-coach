@@ -60,7 +60,7 @@ function savedPositionIsUsable(
 
 async function smokeCapture(win: BrowserWindow, target: string | undefined): Promise<void> {
   if (!target) return;
-  await new Promise((resolve) => setTimeout(resolve, 1200));
+  await new Promise((resolve) => setTimeout(resolve, Number(process.env.SMOKE_CAPTURE_DELAY ?? 1_200)));
   const image = await win.webContents.capturePage();
   writeFileSync(target, image.toPNG());
   console.log(

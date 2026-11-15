@@ -12,6 +12,8 @@ export type DeepgramHandlers = {
 export type DeepgramSession = {
   send(chunk: Buffer): void;
   close(): void;
+  /** Test hook: kills the socket as if the network dropped, so reconnect can be exercised. */
+  drop(): void;
 };
 
 const OPEN_TIMEOUT_MS = 10_000;
@@ -120,13 +122,16 @@ export function openDeepgram(
 
   ws.on("unexpected-response", (_request, response) => {
     const status = response.statusCode ?? 0;
+    const rejected = status === 401 || status === 403;
+    const retryable = status === 429 || status >= 500;
     fail({
-      code: status === 401 || status === 403 ? "deepgram-key" : "deepgram-http",
+      code: rejected ? "deepgram-key" : retryable ? "deepgram-http" : "deepgram-rejected",
       message: `Deepgram refused the connection (${status}).`,
-      hint:
-        status === 401 || status === 403
-          ? "The Deepgram key was rejected. Paste a valid key in Settings."
-          : "Deepgram is unreachable right now. Try again in a minute.",
+      hint: rejected
+        ? "The Deepgram key was rejected. Paste a valid key in Settings."
+        : retryable
+          ? "Deepgram is unreachable right now. Trying again shortly."
+          : "Check the key's project and permissions in the Deepgram console.",
     });
   });
 
@@ -182,6 +187,14 @@ export function openDeepgram(
         } catch {
           // Already gone.
         }
+      }
+    },
+    drop() {
+      if (closed) return;
+      try {
+        ws.terminate();
+      } catch {
+        // Already gone.
       }
     },
   };

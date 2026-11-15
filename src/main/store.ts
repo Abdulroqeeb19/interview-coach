@@ -15,6 +15,7 @@ type Stored = {
   clickThrough: boolean;
   overlay: { x: number | null; y: number | null };
   hotkeys: Partial<Record<HotkeyAction, string>>;
+  profile: string;
 };
 
 const DEFAULTS: Stored = {
@@ -23,7 +24,10 @@ const DEFAULTS: Stored = {
   clickThrough: true,
   overlay: { x: null, y: null },
   hotkeys: {},
+  profile: "",
 };
+
+const MAX_PROFILE_CHARS = 2_000;
 
 let state: Stored = structuredClone(DEFAULTS);
 let file = "";
@@ -54,6 +58,7 @@ export function initSettings(filePath?: string): void {
       clickThrough: typeof raw.clickThrough === "boolean" ? raw.clickThrough : DEFAULTS.clickThrough,
       overlay: { x: asNumberOrNull(overlay.x), y: asNumberOrNull(overlay.y) },
       hotkeys,
+      profile: typeof raw.profile === "string" ? raw.profile.slice(0, MAX_PROFILE_CHARS) : "",
     };
   } catch {
     if (existsSync(file)) {
@@ -143,7 +148,12 @@ export async function publicSettings(): Promise<PublicSettings> {
     hasDeepgramKey: deepgram.length > 0,
     hasGroqKey: groq.length > 0,
     clickThrough: state.clickThrough,
+    profile: state.profile,
   };
+}
+
+export function profileText(): string {
+  return state.profile;
 }
 
 export async function applyPatch(patch: unknown): Promise<void> {
@@ -168,6 +178,12 @@ export async function applyPatch(patch: unknown): Promise<void> {
   }
 
   if ("hotkeys" in input) saveHotkeys(input.hotkeys);
+
+  if ("profile" in input) {
+    if (typeof input.profile !== "string") throw new Error("Invalid background.");
+    state.profile = input.profile.slice(0, MAX_PROFILE_CHARS);
+    persist();
+  }
 }
 
 export function overlayPosition(): { x: number | null; y: number | null } {

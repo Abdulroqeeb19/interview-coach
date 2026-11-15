@@ -15,3 +15,11 @@ export function deepgramCost(startedAt: number | null, now: number): number {
 export function formatCost(usd: number): string {
   return `$${usd.toFixed(3)}`;
 }
+
+/** Groq returns "- " bullets; strip the marker so the UI can style its own. */
+export function answerLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.replace(/^[-*•]\s*/, "").trim())
+    .filter(Boolean);
+}

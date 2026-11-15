@@ -1,4 +1,4 @@
-export const HOTKEY_ACTIONS = ["toggle", "clickThrough", "listen", "panic"] as const;
+export const HOTKEY_ACTIONS = ["toggle", "clickThrough", "listen", "answer", "panic"] as const;
 
 export type HotkeyAction = (typeof HOTKEY_ACTIONS)[number];
 
@@ -6,6 +6,7 @@ export const HOTKEY_DEFAULTS: Record<HotkeyAction, string> = {
   toggle: "Control+Shift+Space",
   clickThrough: "Control+Shift+M",
   listen: "Control+Shift+L",
+  answer: "Control+Shift+Enter",
   panic: "Control+Shift+X",
 };
 
@@ -13,6 +14,7 @@ export const HOTKEY_LABELS: Record<HotkeyAction, string> = {
   toggle: "Show / hide overlay",
   clickThrough: "Toggle click-through",
   listen: "Start / stop listening",
+  answer: "Answer now",
   panic: "Panic hide and clear",
 };
 

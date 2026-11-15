@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { AudioTestResult, SettingsPatch, SettingsView } from "../../shared/types";
 import type { HotkeyAction } from "../../shared/hotkeys";
-import { deepgramCost, formatCost, formatElapsed } from "../../shared/format";
+import { answerLines, deepgramCost, formatCost, formatElapsed } from "../../shared/format";
 
 function describe(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
@@ -22,6 +22,8 @@ export function Settings() {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<AudioTestResult | null>(null);
   const [hotkeyDraft, setHotkeyDraft] = useState<Record<HotkeyAction, string> | null>(null);
+  const [profileDraft, setProfileDraft] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   const hotkeySignature = view?.hotkeys.map((hotkey) => `${hotkey.action}:${hotkey.accelerator}`).join("|") ?? "";
@@ -31,7 +33,10 @@ export function Settings() {
     window.api
       .getSettings()
       .then((next) => {
-        if (!cancelled) setView(next);
+        if (!cancelled) {
+          setView(next);
+          setProfileDraft(next.profile);
+        }
       })
       .catch((error: unknown) => {
         if (!cancelled) setNotice({ kind: "error", text: describe(error) });
@@ -40,6 +45,9 @@ export function Settings() {
     const offStatus = window.api.onListenerStatus((listener) => {
       setView((current) => (current ? { ...current, listener } : current));
     });
+    const offAnswer = window.api.onAnswerStatus((answer) => {
+      setView((current) => (current ? { ...current, answer } : current));
+    });
     const offHotkeys = window.api.onHotkeys((hotkeys) => {
       setView((current) => (current ? { ...current, hotkeys } : current));
     });
@@ -47,6 +55,7 @@ export function Settings() {
     return () => {
       cancelled = true;
       offStatus();
+      offAnswer();
       offHotkeys();
     };
   }, []);
@@ -143,7 +152,25 @@ export function Settings() {
   }
 
   async function resetHotkeys() {
-    await update({ hotkeys: { toggle: null, clickThrough: null, listen: null, panic: null } });
+    await update({ hotkeys: { toggle: null, clickThrough: null, listen: null, answer: null, panic: null } });
+  }
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await update({ profile: profileDraft ?? "" });
+  }
+
+  async function previewAnswer() {
+    setPreviewing(true);
+    setNotice(null);
+    try {
+      const answer = await window.api.previewAnswer();
+      setView((current) => (current ? { ...current, answer } : current));
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    } finally {
+      setPreviewing(false);
+    }
   }
 
   if (!view) {
@@ -159,13 +186,16 @@ export function Settings() {
   const starting = listener.state === "starting";
   const elapsed = listener.startedAt ? formatElapsed(now - listener.startedAt) : "00:00";
   const cost = formatCost(deepgramCost(listener.startedAt, now));
+  const answer = view.answer;
+  const bullets = answerLines(answer.text);
+  const answerKey = view.hotkeys.find((hotkey) => hotkey.action === "answer")?.accelerator;
 
   return (
     <div className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-8 py-8 text-zinc-200">
       <header>
         <h1 className="text-lg font-semibold text-white">Interview Coach</h1>
         <p className="mt-1 text-[13px] text-zinc-500">
-          System audio capture, live transcript and configurable hotkeys.
+          System audio capture, live transcript, grounded answer bullets and configurable hotkeys.
         </p>
       </header>
 
@@ -192,16 +222,26 @@ export function Settings() {
           </div>
           <span
             className={`rounded-full border px-2 py-0.5 text-[11px] ${
-              active
-                ? "border-[#7cffb2]/40 text-[#7cffb2]"
-                : listener.state === "error"
-                  ? "border-red-400/40 text-red-300"
-                  : starting
-                    ? "border-amber-400/40 text-amber-300"
-                    : "border-white/10 text-zinc-400"
+              listener.reconnecting
+                ? "border-amber-400/40 text-amber-300"
+                : active
+                  ? "border-[#7cffb2]/40 text-[#7cffb2]"
+                  : listener.state === "error"
+                    ? "border-red-400/40 text-red-300"
+                    : starting
+                      ? "border-amber-400/40 text-amber-300"
+                      : "border-white/10 text-zinc-400"
             }`}
           >
-            {active ? `${elapsed} · ${cost}` : listener.state === "error" ? "Error" : starting ? "Starting…" : "Idle"}
+            {listener.reconnecting
+              ? "Reconnecting…"
+              : active
+                ? `${elapsed} · ${cost}`
+                : listener.state === "error"
+                  ? "Error"
+                  : starting
+                    ? "Starting…"
+                    : "Idle"}
           </span>
         </div>
 
@@ -254,6 +294,125 @@ export function Settings() {
           >
             {testResult.message}
           </p>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Answer coach</h2>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
+              When the interviewer asks something, Groq turns the last few transcript lines into
+              three short bullets. Add the background below so they use your real experience instead
+              of generic advice.
+            </p>
+          </div>
+          <span
+            className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] ${
+              answer.state === "error"
+                ? "border-red-400/40 text-red-300"
+                : answer.state === "idle"
+                  ? "border-white/10 text-zinc-400"
+                  : "border-[#7cffb2]/40 text-[#7cffb2]"
+            }`}
+          >
+            {answer.state === "idle"
+              ? "Idle"
+              : answer.state === "thinking"
+                ? "Thinking…"
+                : answer.state === "streaming"
+                  ? "Writing…"
+                  : answer.state === "ready"
+                    ? "Ready"
+                    : "Error"}
+          </span>
+        </div>
+
+        <form className="mt-4 space-y-2" onSubmit={saveProfile}>
+          <label htmlFor="profile" className="text-[13px] font-medium">
+            Your background
+          </label>
+          <textarea
+            id="profile"
+            rows={5}
+            maxLength={2000}
+            value={profileDraft ?? ""}
+            disabled={busy}
+            spellCheck={false}
+            onChange={(event) => setProfileDraft(event.target.value)}
+            placeholder="Roles, years, projects, numbers you can defend. Example: Six years as a backend engineer. Led a three-person team migrating a payments service with zero downtime. Cut deploys from 40 minutes to 6."
+            className="w-full resize-y rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-[13px] leading-relaxed outline-none placeholder:text-zinc-600 focus:border-[#7cffb2]/60 disabled:opacity-50"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-zinc-600">
+              {profileDraft?.length ?? 0}/2000 · stored on this PC, sent only to Groq with the
+              question
+            </p>
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-lg bg-[#7cffb2] px-3.5 py-2 text-[13px] font-semibold text-[#06110b] transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? "Saving…" : "Save background"}
+            </button>
+          </div>
+        </form>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-white/5 pt-4">
+          <button
+            type="button"
+            onClick={previewAnswer}
+            disabled={previewing || busy || !view.hasGroqKey}
+            className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+          >
+            {previewing ? "Asking Groq…" : "Preview an answer"}
+          </button>
+          <p className="text-[11.5px] text-zinc-500">
+            {answerKey
+              ? `During a call press ${prettyAccelerator(answerKey)} to answer the latest question.`
+              : "Set an Answer now hotkey below."}
+          </p>
+        </div>
+
+        {!view.hasGroqKey && (
+          <p className="mt-2 text-[11.5px] text-amber-400">
+            Add a Groq key below to generate answers.
+          </p>
+        )}
+
+        {answer.state !== "idle" && (
+          <div
+            role="status"
+            className="mt-3 rounded-lg border border-white/10 bg-black/30 px-3 py-2"
+          >
+            {answer.question && (
+              <p className="flex items-center gap-1.5 truncate text-[11px] italic text-zinc-500">
+                <span className="shrink-0 rounded border border-white/10 px-1 text-[9px] not-italic uppercase tracking-[0.08em] text-zinc-500">
+                  AI
+                </span>
+                <span className="truncate">{answer.question}</span>
+              </p>
+            )}
+            {answer.error ? (
+              <div className="mt-1">
+                <p className="text-[12.5px] font-medium text-red-200">{answer.error.message}</p>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-red-200/70">
+                  {answer.error.hint}
+                </p>
+              </div>
+            ) : answer.state === "thinking" ? (
+              <p className="mt-1 text-[12px] text-zinc-500">Thinking…</p>
+            ) : (
+              <ul className="mt-1 space-y-1">
+                {bullets.map((line, index) => (
+                  <li key={`${index}-${line.slice(0, 16)}`} className="flex gap-2 text-[12.5px] leading-relaxed text-zinc-200">
+                    <span className="shrink-0 text-[#7cffb2]">•</span>
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
       </section>
 
@@ -426,16 +585,18 @@ export function Settings() {
       <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
         <h2 className="text-sm font-semibold text-white">Privacy</h2>
         <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-500">
-          While listening, the audio your PC plays is streamed to Deepgram for transcription. Nothing
-          is recorded to disk. Transcripts stay in memory and are cleared when you start a new
-          session, panic-hide, or quit. Answer generation is not built yet, so no audio or transcript
-          is sent to Groq.
+          While listening, the audio your PC plays is streamed to Deepgram for transcription. When a
+          question is detected or you press Answer now, the last few transcript lines and your saved
+          background are sent to Groq for three bullets. Nothing is recorded to disk. Transcripts and
+          answers stay in memory and are cleared when you start a new session, panic-hide, or quit.
+          Your background is stored on this PC in the app's settings file; API keys stay
+          DPAPI-encrypted.
         </p>
       </section>
 
       <footer className="mt-auto flex items-center justify-between text-[11px] text-zinc-600">
         <span>Interview Coach v{view.version}</span>
-        <span>Chunk 2 of 5</span>
+        <span>Chunk 3 of 5</span>
       </footer>
     </div>
   );

@@ -56,6 +56,12 @@ app
     await applyPatch({ hotkeys: { listen: null } });
     assert(hotkeyConfig().listen === "Control+Shift+L", "hotkey did not reset");
 
+    await applyPatch({ profile: "Six years as a backend engineer." });
+    assert((await publicSettings()).profile === "Six years as a backend engineer.", "profile did not round-trip");
+    await applyPatch({ profile: "x".repeat(2_500) });
+    assert((await publicSettings()).profile.length === 2_000, "profile was not capped");
+    assert(JSON.parse(fs.readFileSync(file, "utf8")).profile.length === 2_000, "profile not on disk");
+
     fs.rmSync(dir, { recursive: true, force: true });
     console.log("key-store check passed");
     app.quit();

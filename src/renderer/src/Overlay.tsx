@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import type { HotkeyStatus, ListenerStatus } from "../../shared/types";
+import type { AnswerStatus, HotkeyStatus, ListenerStatus } from "../../shared/types";
 import { classifyCaptureError } from "../../shared/audio-errors";
-import { deepgramCost, formatCost, formatElapsed } from "../../shared/format";
+import { answerLines, deepgramCost, formatCost, formatElapsed } from "../../shared/format";
 import { startSystemAudio, stopSystemAudio } from "./audio";
 
 const EMPTY: ListenerStatus = {
@@ -10,6 +10,15 @@ const EMPTY: ListenerStatus = {
   error: null,
   finals: [],
   interim: "",
+  reconnecting: false,
+};
+
+const EMPTY_ANSWER: AnswerStatus = {
+  state: "idle",
+  question: "",
+  text: "",
+  error: null,
+  startedAt: null,
 };
 
 const pretty = (accelerator: string) => accelerator.replace("Control", "Ctrl");
@@ -30,6 +39,7 @@ const STATUS: Record<
 
 export function Overlay() {
   const [status, setStatus] = useState<ListenerStatus>(EMPTY);
+  const [answer, setAnswer] = useState<AnswerStatus>(EMPTY_ANSWER);
   const [hotkeys, setHotkeys] = useState<HotkeyStatus[]>([]);
   const [now, setNow] = useState(Date.now());
 
@@ -61,10 +71,12 @@ export function Overlay() {
     const offTest = window.api.onCaptureTest(test);
     const offStop = window.api.onCaptureStop(stopSystemAudio);
     const offStatus = window.api.onListenerStatus(setStatus);
+    const offAnswer = window.api.onAnswerStatus(setAnswer);
     const offHotkeys = window.api.onHotkeys(setHotkeys);
 
     void window.api.getSettings().then((view) => {
       setHotkeys(view.hotkeys);
+      setAnswer(view.answer);
     });
 
     return () => {
@@ -72,6 +84,7 @@ export function Overlay() {
       offTest();
       offStop();
       offStatus();
+      offAnswer();
       offHotkeys();
       stopSystemAudio();
     };
@@ -87,24 +100,71 @@ export function Overlay() {
   const view = STATUS[status.state];
   const listenKey = hotkeys.find((hotkey) => hotkey.action === "listen")?.accelerator;
   const toggleKey = hotkeys.find((hotkey) => hotkey.action === "toggle")?.accelerator;
+  const answerKey = hotkeys.find((hotkey) => hotkey.action === "answer")?.accelerator;
   const elapsed = status.startedAt ? formatElapsed(now - status.startedAt) : "00:00";
   const cost = formatCost(deepgramCost(status.startedAt, now));
+  const bullets = answerLines(answer.text);
 
   return (
     <div className="h-full w-full select-none p-2">
       <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b0d10]/95 text-zinc-100 shadow-[0_16px_48px_rgba(0,0,0,0.55)] [-webkit-app-region:drag]">
         <header className="flex items-center gap-2 px-4 pt-3">
-          <span className={`size-2 shrink-0 rounded-full ${view.dot}`} />
+          <span
+            className={`size-2 shrink-0 rounded-full ${
+              status.reconnecting ? "bg-amber-400 animate-pulse" : view.dot
+            }`}
+          />
           <span className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
             Interview Coach
           </span>
-          <span className={`ml-auto rounded-full border border-white/10 px-2 py-0.5 text-[10px] ${view.text}`}>
-            {status.state === "listening" ? `${elapsed} · ${cost}` : view.label}
+          <span
+            className={`ml-auto rounded-full border border-white/10 px-2 py-0.5 text-[10px] ${
+              status.reconnecting ? "border-amber-400/40 text-amber-300" : view.text
+            }`}
+          >
+            {status.reconnecting
+              ? "Reconnecting…"
+              : status.state === "listening"
+                ? `${elapsed} · ${cost}`
+                : view.label}
           </span>
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col px-4 pt-2 pb-1">
-          {status.error ? (
+          {answer.state !== "idle" ? (
+            <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
+              {answer.question && (
+                <p className="flex items-center gap-1.5 truncate text-[10.5px] italic text-zinc-500">
+                  <span className="shrink-0 rounded border border-white/10 px-1 text-[8.5px] not-italic uppercase tracking-[0.08em] text-zinc-500">
+                    AI
+                  </span>
+                  <span className="truncate">{answer.question}</span>
+                </p>
+              )}
+              {answer.error ? (
+                <div className="space-y-1">
+                  <p className="text-[13px] font-medium leading-snug text-red-200">
+                    {answer.error.message}
+                  </p>
+                  <p className="text-[11.5px] leading-snug text-zinc-400">{answer.error.hint}</p>
+                </div>
+              ) : answer.state === "thinking" ? (
+                <p className="text-[12px] text-zinc-500">Thinking…</p>
+              ) : (
+                <div className="space-y-1 overflow-hidden">
+                  {bullets.map((line, index) => (
+                    <p
+                      key={`${index}-${line.slice(0, 16)}`}
+                      className="flex gap-1.5 text-[13px] leading-snug text-zinc-100"
+                    >
+                      <span className="shrink-0 text-[#7cffb2]">•</span>
+                      <span>{line}</span>
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : status.error ? (
             <div className="space-y-1">
               <p className="text-[13px] font-medium leading-snug text-red-200">
                 {status.error.message}
@@ -138,6 +198,7 @@ export function Overlay() {
 
         <footer className="flex items-center justify-between px-4 pb-2 text-[10px] text-zinc-500">
           <span>{toggleKey ? `${pretty(toggleKey)} hide` : "Hotkeys in Settings"}</span>
+          <span>{answerKey ? `${pretty(answerKey)} answer` : ""}</span>
           <span>{listenKey ? `${pretty(listenKey)} listen` : "Settings → Hotkeys"}</span>
         </footer>
       </div>
