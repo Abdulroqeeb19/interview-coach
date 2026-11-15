@@ -30,6 +30,13 @@ npm run package
 
 Installer and portable exe land in `release/`.
 
+## Troubleshooting
+
+- npm 11 may skip Electron's install script. If `node_modules\electron\dist\electron.exe` is missing:
+  `$env:ELECTRON_MIRROR='https://npmmirror.com/mirrors/electron/'; node node_modules/electron/install.js`
+- Packaging downloads NSIS tooling from GitHub. If it stalls:
+  `$env:ELECTRON_BUILDER_BINARIES_MIRROR='https://npmmirror.com/mirrors/electron-builder-binaries/'`
+
 ## Notes
 
 - Overlay uses `setContentProtection` (Windows `WDA_EXCLUDEFROMCAPTURE`), so it is absent from
