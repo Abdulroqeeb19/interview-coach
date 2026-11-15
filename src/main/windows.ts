@@ -1,0 +1,214 @@
+import { BrowserWindow, desktopCapturer, screen } from "electron";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { isClickThrough, overlayPosition, saveOverlayPosition } from "./store";
+
+const OVERLAY_WIDTH = 460;
+const OVERLAY_HEIGHT = 260;
+
+let overlay: BrowserWindow | null = null;
+let settings: BrowserWindow | null = null;
+let moveTimer: NodeJS.Timeout | undefined;
+
+function load(win: BrowserWindow, hash: string): void {
+  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  if (devUrl) {
+    void win.loadURL(`${devUrl.replace(/\/$/, "")}/#${hash}`);
+  } else {
+    void win.loadFile(path.join(__dirname, "../renderer/index.html"), { hash });
+  }
+}
+
+function defaultPosition(): { x: number; y: number } {
+  const { workArea } = screen.getPrimaryDisplay();
+  return {
+    x: Math.round(workArea.x + (workArea.width - OVERLAY_WIDTH) / 2),
+    y: workArea.y + 24,
+  };
+}
+
+function savedPositionIsUsable(
+  saved: { x: number | null; y: number | null },
+): saved is { x: number; y: number } {
+  const { x, y } = saved;
+  if (x === null || y === null) return false;
+  return screen.getAllDisplays().some(({ workArea }) => {
+    const overlapX = Math.min(x + OVERLAY_WIDTH, workArea.x + workArea.width) - Math.max(x, workArea.x);
+    const overlapY =
+      Math.min(y + OVERLAY_HEIGHT, workArea.y + workArea.height) - Math.max(y, workArea.y);
+    return overlapX >= 120 && overlapY >= 80;
+  });
+}
+
+async function smokeCapture(win: BrowserWindow, target: string | undefined): Promise<void> {
+  if (!target) return;
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const image = await win.webContents.capturePage();
+  writeFileSync(target, image.toPNG());
+  console.log(
+    `[smoke] visible=${win.isVisible()} alwaysOnTop=${win.isAlwaysOnTop()} bounds=${JSON.stringify(win.getBounds())} captured=${target}`,
+  );
+
+  // Compares the same screen region with the overlay shown and hidden. Equal counts mean
+  // content protection is working. Pixels are inspected in memory only and never written.
+  if (!process.env.SMOKE_SCREEN_TEST || win !== overlay) return;
+  const bounds = win.getBounds();
+  const display = screen.getDisplayMatching(bounds);
+  const countMint = async (): Promise<number> => {
+    const sources = await desktopCapturer.getSources({
+      types: ["screen"],
+      thumbnailSize: display.size,
+    });
+    const source = sources.find((item) => item.display_id === String(display.id)) ?? sources[0];
+    if (!source) return -1;
+    const full = source.thumbnail;
+    const scaleX = full.getSize().width / display.bounds.width;
+    const scaleY = full.getSize().height / display.bounds.height;
+    const cropped = full.crop({
+      x: Math.max(0, Math.round((bounds.x - display.bounds.x) * scaleX)),
+      y: Math.max(0, Math.round((bounds.y - display.bounds.y) * scaleY)),
+      width: Math.round(bounds.width * scaleX),
+      height: Math.round(bounds.height * scaleY),
+    });
+    const bitmap = cropped.toBitmap();
+    let mint = 0;
+    for (let i = 0; i + 3 < bitmap.length; i += 4) {
+      const blue = bitmap[i] ?? 0;
+      const green = bitmap[i + 1] ?? 0;
+      const red = bitmap[i + 2] ?? 0;
+      if (red > 90 && red < 170 && green > 220 && blue > 140 && blue < 215) mint += 1;
+    }
+    return mint;
+  };
+
+  const shown = await countMint();
+  win.hide();
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const hidden = await countMint();
+  win.showInactive();
+  console.log(`[smoke] overlay mint pixels shown=${shown} hidden=${hidden} delta=${shown - hidden}`);
+}
+
+export function createOverlayWindow(): BrowserWindow {
+  if (overlay) return overlay;
+
+  const saved = overlayPosition();
+  const { x, y } = savedPositionIsUsable(saved) ? saved : defaultPosition();
+
+  overlay = new BrowserWindow({
+    x,
+    y,
+    width: OVERLAY_WIDTH,
+    height: OVERLAY_HEIGHT,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
+    resizable: false,
+    movable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    acceptFirstMouse: true,
+    webPreferences: {
+      preload: path.join(__dirname, "../preload/index.js"),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  overlay.setAlwaysOnTop(true, "screen-saver");
+  overlay.setContentProtection(true);
+  overlay.setSkipTaskbar(true);
+  overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  overlay.on("move", () => {
+    if (moveTimer) clearTimeout(moveTimer);
+    moveTimer = setTimeout(() => {
+      if (!overlay) return;
+      const bounds = overlay.getBounds();
+      saveOverlayPosition(bounds.x, bounds.y);
+    }, 400);
+  });
+
+  overlay.on("closed", () => {
+    overlay = null;
+  });
+
+  overlay.once("ready-to-show", () => {
+    overlay?.showInactive();
+    applyClickThrough();
+    if (overlay) void smokeCapture(overlay, process.env.SMOKE_CAPTURE);
+  });
+
+  load(overlay, "overlay");
+  return overlay;
+}
+
+export function openSettingsWindow(): BrowserWindow {
+  if (settings) {
+    settings.show();
+    settings.focus();
+    return settings;
+  }
+
+  settings = new BrowserWindow({
+    width: 620,
+    height: 740,
+    minWidth: 520,
+    minHeight: 560,
+    title: "Interview Coach",
+    backgroundColor: "#0b0d10",
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "../preload/index.js"),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  settings.setMenuBarVisibility(false);
+  settings.once("ready-to-show", () => {
+    settings?.show();
+    if (settings) void smokeCapture(settings, process.env.SMOKE_CAPTURE_SETTINGS);
+  });
+  settings.on("closed", () => {
+    settings = null;
+  });
+
+  load(settings, "settings");
+  return settings;
+}
+
+export function applyClickThrough(): void {
+  overlay?.setIgnoreMouseEvents(isClickThrough(), { forward: true });
+}
+
+export function overlayIsVisible(): boolean {
+  return overlay?.isVisible() ?? false;
+}
+
+export function showOverlay(): void {
+  if (overlay) overlay.showInactive();
+  else createOverlayWindow(); // shows itself on ready-to-show
+}
+
+export function hideOverlay(): void {
+  overlay?.hide();
+}
+
+export function toggleOverlay(): boolean {
+  if (!overlay) {
+    createOverlayWindow();
+    return true;
+  }
+  if (overlay.isVisible()) overlay.hide();
+  else overlay.showInactive();
+  return overlay.isVisible();
+}

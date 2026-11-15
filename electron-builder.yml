@@ -1,0 +1,20 @@
+appId: com.interviewcoach.desktop
+productName: Interview Coach
+directories:
+  buildResources: resources
+  output: release
+files:
+  - out/**/*
+win:
+  icon: resources/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Interview Coach
