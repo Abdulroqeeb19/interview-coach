@@ -21,7 +21,8 @@ press the listen hotkey or use **Start listening** in Settings.
 - The last few transcript lines stay in memory. They are cleared when a new session starts,
   panic-hide is used, or the app quits. Nothing is written to disk.
 - If the Deepgram socket drops, the app retries three times (1 s, 2 s, 4 s) without stopping the
-  audio capture. Auth and rejected-request errors are not retried; they show a fix instead.
+  audio capture. Speech during the gap is held in memory (up to ~10 s) and transcribed once the
+  socket reopens. Auth and rejected-request errors are not retried; they show a fix instead.
 - **Test system audio** in Settings plays no sound of its own: it captures 2.5 seconds of whatever
   is playing and reports the level. Use it when capture looks broken.
 
@@ -73,7 +74,8 @@ Installer and portable exe land in `release/`. The build is unsigned, so SmartSc
   mixer is not muting the app.
 - **Deepgram rejected the key (401)** — paste a fresh key in Settings; check the project has credit.
 - **Overlay says "Reconnecting…"** — the Deepgram socket dropped and the app is retrying without
-  stopping capture. If it lands on an error, start listening again.
+  stopping capture. Audio from the gap is transcribed after it reconnects. If it lands on an error,
+  start listening again.
 - **Answer says Groq rejected the key / rate limited** — check the Groq key in Settings, or wait a
   few seconds and press Answer now. Listening keeps running.
 - **Answers ignore your experience** — add concrete roles, projects and numbers to **Your
@@ -87,9 +89,9 @@ Installer and portable exe land in `release/`. The build is unsigned, so SmartSc
 
 - Overlay uses `setContentProtection` (Windows `WDA_EXCLUDEFROMCAPTURE`), so it is absent from
   screen shares. It is not hidden from a camera pointed at the screen.
-- API keys are encrypted with Windows DPAPI in `%APPDATA%\interview-coach\settings.json`. **Your
-  background** is stored in the same file in plain text; it is sent to Groq with the transcript when
-  an answer is generated.
+- API keys and **Your background** are encrypted with Windows DPAPI in
+  `%APPDATA%\interview-coach\settings.json`. Background saved by an older build is re-encrypted on
+  the next launch. The background is sent to Groq only when an answer is generated.
 - Check your employer's and the interviewer's rules before using live assistance.
 - Icons: `scripts/make-icons.ps1` regenerates `resources/icon.png`, `tray-light.png` and
   `tray-dark.png`.

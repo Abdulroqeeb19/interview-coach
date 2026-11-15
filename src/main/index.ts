@@ -36,6 +36,7 @@ import {
 import { answerStatus, previewAnswer, setAnswerPublisher } from "./answers";
 import {
   applyPatch,
+  ensureProfileEncrypted,
   hotkeyConfig,
   initSettings,
   isClickThrough,
@@ -324,9 +325,10 @@ if (!gotLock) {
     refreshTray();
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     app.setAppUserModelId("com.interviewcoach.desktop");
     initSettings();
+    await ensureProfileEncrypted();
     configureCapture();
     let lastTrayState = "";
     setListenerPublisher((status) => {

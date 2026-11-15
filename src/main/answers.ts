@@ -140,7 +140,7 @@ export async function generateAnswer(question: string, context: string): Promise
   const transcript = (base.includes(asked) ? base : `${base} ${asked}`.trim()).slice(
     -MAX_TRANSCRIPT_CHARS,
   );
-  const background = profileText().trim().slice(0, MAX_PROFILE_CHARS);
+  const background = (await profileText()).trim().slice(0, MAX_PROFILE_CHARS);
   const startedAt = Date.now();
 
   push({ state: "thinking", question: asked, text: "", error: null, startedAt }, true);

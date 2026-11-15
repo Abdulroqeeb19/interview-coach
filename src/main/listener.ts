@@ -2,7 +2,7 @@ import type { BrowserWindow } from "electron";
 import { openDeepgram, type DeepgramSession } from "./deepgram";
 import { keyFor } from "./store";
 import { generateAnswer, resetAnswer } from "./answers";
-import { isReconnectable, reconnectDelay } from "../shared/reconnect";
+import { isReconnectable, pushGap, reconnectDelay } from "../shared/reconnect";
 import { looksLikeQuestion } from "../shared/questions";
 import type { AnswerStatus, AudioTestResult, ErrorInfo, ListenerStatus } from "../shared/types";
 
@@ -37,6 +37,8 @@ let startTimer: NodeJS.Timeout | undefined;
 let reconnectTimer: NodeJS.Timeout | undefined;
 let reconnectAttempts = 0;
 let lastSampleRate = 0;
+let sessionOpen = false;
+let gapAudio: Buffer[] = [];
 let answerTimer: NodeJS.Timeout | undefined;
 let pendingQuestion = "";
 let answerReady = false;
@@ -72,6 +74,8 @@ function resetReconnect(): void {
   reconnectTimer = undefined;
   reconnectAttempts = 0;
   lastSampleRate = 0;
+  sessionOpen = false;
+  gapAudio = [];
 }
 
 function fatal(error: ErrorInfo): ListenerStatus {
@@ -93,6 +97,7 @@ function fatal(error: ErrorInfo): ListenerStatus {
 /** Keeps the audio capture alive and reopens only the Deepgram socket. */
 function sessionLost(error: ErrorInfo): void {
   session = null;
+  sessionOpen = false;
   clearAnswerTimer();
   pendingQuestion = "";
   if (status.state !== "starting" && status.state !== "listening") return;
@@ -124,6 +129,11 @@ function openSession(sampleRate: number): void {
       reconnectAttempts = 0;
       clearTimeout(reconnectTimer);
       reconnectTimer = undefined;
+      sessionOpen = true;
+      // Flush in order so speech from the reconnect gap is transcribed after reconnect.
+      const queued = gapAudio;
+      gapAudio = [];
+      for (const chunk of queued) session?.send(chunk);
       push({
         ...status,
         state: "listening",
@@ -287,7 +297,11 @@ export function audioChunk(chunk: Buffer): void {
     }
     return;
   }
-  session?.send(chunk);
+  if (session && sessionOpen) {
+    session.send(chunk);
+    return;
+  }
+  if (status.state === "starting" || status.state === "listening") pushGap(gapAudio, chunk);
 }
 
 /** Test hook: simulates a network drop on the live socket. */

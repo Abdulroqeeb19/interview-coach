@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isReconnectable, reconnectDelay } from "./reconnect";
+import { isReconnectable, MAX_GAP_BYTES, pushGap, reconnectDelay } from "./reconnect";
 
 describe("isReconnectable", () => {
   it("retries transient transport and server failures", () => {
@@ -25,5 +25,14 @@ describe("reconnectDelay", () => {
     expect(reconnectDelay(3)).toBe(4_000);
     expect(reconnectDelay(4)).toBe(8_000);
     expect(reconnectDelay(9)).toBe(8_000);
+  });
+});
+
+describe("pushGap", () => {
+  it("keeps the newest audio and stays within the cap", () => {
+    const queue: Buffer[] = [];
+    for (let i = 0; i < 5; i += 1) pushGap(queue, Buffer.alloc(300_000, i));
+    expect(queue.reduce((sum, chunk) => sum + chunk.length, 0)).toBeLessThanOrEqual(MAX_GAP_BYTES);
+    expect(queue.map((chunk) => chunk[0])).toEqual([2, 3, 4]);
   });
 });

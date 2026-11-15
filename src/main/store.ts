@@ -31,6 +31,15 @@ const MAX_PROFILE_CHARS = 2_000;
 
 let state: Stored = structuredClone(DEFAULTS);
 let file = "";
+let profilePlain = "";
+let profileLoaded = false;
+let profileNeedsEncryption = false;
+
+function resetProfileCache(): void {
+  profilePlain = "";
+  profileLoaded = false;
+  profileNeedsEncryption = false;
+}
 
 const asNumberOrNull = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? Math.round(value) : null;
@@ -58,8 +67,9 @@ export function initSettings(filePath?: string): void {
       clickThrough: typeof raw.clickThrough === "boolean" ? raw.clickThrough : DEFAULTS.clickThrough,
       overlay: { x: asNumberOrNull(overlay.x), y: asNumberOrNull(overlay.y) },
       hotkeys,
-      profile: typeof raw.profile === "string" ? raw.profile.slice(0, MAX_PROFILE_CHARS) : "",
+      profile: typeof raw.profile === "string" ? raw.profile : "",
     };
+    resetProfileCache();
   } catch {
     if (existsSync(file)) {
       try {
@@ -69,6 +79,7 @@ export function initSettings(filePath?: string): void {
       }
     }
     state = structuredClone(DEFAULTS);
+    resetProfileCache();
   }
 }
 
@@ -143,17 +154,57 @@ function saveHotkeys(input: unknown): void {
 }
 
 export async function publicSettings(): Promise<PublicSettings> {
-  const [deepgram, groq] = await Promise.all([keyFor("deepgram"), keyFor("groq")]);
+  const [deepgram, groq, profile] = await Promise.all([
+    keyFor("deepgram"),
+    keyFor("groq"),
+    profileText(),
+  ]);
   return {
     hasDeepgramKey: deepgram.length > 0,
     hasGroqKey: groq.length > 0,
     clickThrough: state.clickThrough,
-    profile: state.profile,
+    profile,
   };
 }
 
-export function profileText(): string {
-  return state.profile;
+/**
+ * Decrypts the saved background on first use. Files written before this field was encrypted
+ * contain plaintext; that value is returned once and re-encrypted by `ensureProfileEncrypted`.
+ */
+export async function profileText(): Promise<string> {
+  if (profileLoaded) return profilePlain;
+  if (!state.profile) {
+    profilePlain = "";
+    profileLoaded = true;
+    return "";
+  }
+  try {
+    const { result } = await safeStorage.decryptStringAsync(Buffer.from(state.profile, "base64"));
+    profilePlain = result.slice(0, MAX_PROFILE_CHARS);
+    profileLoaded = true;
+    return profilePlain;
+  } catch {
+    profilePlain = state.profile.slice(0, MAX_PROFILE_CHARS);
+    profileLoaded = true;
+    profileNeedsEncryption = true;
+    return profilePlain;
+  }
+}
+
+/** Migrates a legacy plaintext background to DPAPI on startup. */
+export async function ensureProfileEncrypted(): Promise<void> {
+  const value = await profileText();
+  if (!profileNeedsEncryption) return;
+  if (!value) {
+    state.profile = "";
+    profileNeedsEncryption = false;
+    persist();
+    return;
+  }
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) return;
+  state.profile = (await safeStorage.encryptStringAsync(value)).toString("base64");
+  profileNeedsEncryption = false;
+  persist();
 }
 
 export async function applyPatch(patch: unknown): Promise<void> {
@@ -181,7 +232,18 @@ export async function applyPatch(patch: unknown): Promise<void> {
 
   if ("profile" in input) {
     if (typeof input.profile !== "string") throw new Error("Invalid background.");
-    state.profile = input.profile.slice(0, MAX_PROFILE_CHARS);
+    const value = input.profile.slice(0, MAX_PROFILE_CHARS);
+    if (value && !(await safeStorage.isAsyncEncryptionAvailable())) {
+      throw new Error(
+        "Windows credential encryption is unavailable, so the background cannot be stored safely.",
+      );
+    }
+    state.profile = value
+      ? (await safeStorage.encryptStringAsync(value)).toString("base64")
+      : "";
+    profilePlain = value;
+    profileLoaded = true;
+    profileNeedsEncryption = false;
     persist();
   }
 }
