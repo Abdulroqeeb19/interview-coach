@@ -21,8 +21,9 @@ press the listen hotkey or use **Start listening** in Settings.
 - The last few transcript lines stay in memory. They are cleared when a new session starts,
   panic-hide is used, or the app quits. Nothing is written to disk.
 - If the Deepgram socket drops, the app retries three times (1 s, 2 s, 4 s) without stopping the
-  audio capture. Speech during the gap is held in memory (up to ~10 s) and transcribed once the
-  socket reopens. Auth and rejected-request errors are not retried; they show a fix instead.
+  audio capture. Speech during the gap is held in memory for the whole retry window (about 40 s at
+  48 kHz) and transcribed in order once the socket reopens. Auth and rejected-request errors are not
+  retried; they show a fix instead.
 - **Test system audio** in Settings plays no sound of its own: it captures 2.5 seconds of whatever
   is playing and reports the level. Use it when capture looks broken.
 
@@ -38,6 +39,12 @@ press the listen hotkey or use **Start listening** in Settings.
 - The prompt treats the transcript as data and tells the model to use only the saved background. If
   a fact is missing it gives a framework answer instead of inventing experience.
 - Preview the whole path from Settings with **Preview an answer**.
+
+## Practice
+
+Pick a common interview question in Settings and press **Ask** to rehearse with the same grounded
+bullets. It is text-only: no audio is captured or recorded, and it is disabled while listening so a
+live answer is never overwritten.
 
 ## Hotkeys
 

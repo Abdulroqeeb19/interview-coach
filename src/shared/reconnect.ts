@@ -15,14 +15,19 @@ export function reconnectDelay(attempt: number): number {
   return Math.min(1_000 * 2 ** Math.max(0, attempt - 1), 8_000);
 }
 
-/** Audio held while the socket is down: about ten seconds of 48 kHz mono PCM. */
-export const MAX_GAP_BYTES = 1_000_000;
+/** Three retries (1 s, 2 s, 4 s) plus three 10 s open timeouts is under 40 s. */
+export const MAX_GAP_SECONDS = 40;
 
-/** Keeps the newest audio when the socket is down, dropping the oldest beyond the cap. */
-export function pushGap(queue: Buffer[], chunk: Buffer): void {
+/** Holds the whole reconnect budget at the capture rate, so no audio is dropped mid-retry. */
+export function gapLimit(sampleRate: number): number {
+  return Math.ceil(Math.max(8_000, sampleRate) * 2 * MAX_GAP_SECONDS);
+}
+
+/** Keeps audio for the whole retry window; the cap only guards against a stuck state machine. */
+export function pushGap(queue: Buffer[], chunk: Buffer, maxBytes = gapLimit(48_000)): void {
   queue.push(chunk);
   let total = queue.reduce((sum, item) => sum + item.length, 0);
-  while (total > MAX_GAP_BYTES && queue.length > 1) {
+  while (total > maxBytes && queue.length > 1) {
     total -= queue.shift()!.length;
   }
 }

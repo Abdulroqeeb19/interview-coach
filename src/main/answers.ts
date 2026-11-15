@@ -280,3 +280,8 @@ export async function generateAnswer(question: string, context: string): Promise
 export function previewAnswer(): Promise<AnswerStatus> {
   return generateAnswer(SAMPLE_QUESTION, SAMPLE_QUESTION);
 }
+
+/** Text-only rehearsal: same grounded prompt, but the candidate supplies the question. */
+export function practiceAnswer(question: string): Promise<AnswerStatus> {
+  return generateAnswer(question, question);
+}

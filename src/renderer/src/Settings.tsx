@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { AudioTestResult, SettingsPatch, SettingsView } from "../../shared/types";
 import type { HotkeyAction } from "../../shared/hotkeys";
+import { PRACTICE_QUESTIONS } from "../../shared/practice";
 import { answerLines, deepgramCost, formatCost, formatElapsed } from "../../shared/format";
 
 function describe(error: unknown): string {
@@ -24,6 +25,7 @@ export function Settings() {
   const [hotkeyDraft, setHotkeyDraft] = useState<Record<HotkeyAction, string> | null>(null);
   const [profileDraft, setProfileDraft] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [practiceQuestion, setPracticeQuestion] = useState<string>(PRACTICE_QUESTIONS[0]);
   const [now, setNow] = useState(Date.now());
 
   const hotkeySignature = view?.hotkeys.map((hotkey) => `${hotkey.action}:${hotkey.accelerator}`).join("|") ?? "";
@@ -165,6 +167,19 @@ export function Settings() {
     setNotice(null);
     try {
       const answer = await window.api.previewAnswer();
+      setView((current) => (current ? { ...current, answer } : current));
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  async function practice() {
+    setPreviewing(true);
+    setNotice(null);
+    try {
+      const answer = await window.api.practiceAnswer(practiceQuestion);
       setView((current) => (current ? { ...current, answer } : current));
     } catch (error) {
       setNotice({ kind: "error", text: describe(error) });
@@ -371,6 +386,36 @@ export function Settings() {
             {answerKey
               ? `During a call press ${prettyAccelerator(answerKey)} to answer the latest question.`
               : "Set an Answer now hotkey below."}
+          </p>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/5 pt-3">
+          <label htmlFor="practice-question" className="text-[11.5px] text-zinc-500">
+            Practice:
+          </label>
+          <select
+            id="practice-question"
+            value={practiceQuestion}
+            disabled={busy || previewing || active || starting}
+            onChange={(event) => setPracticeQuestion(event.target.value)}
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[12px] outline-none focus:border-[#7cffb2]/60 disabled:opacity-50"
+          >
+            {PRACTICE_QUESTIONS.map((question) => (
+              <option key={question} value={question}>
+                {question}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={practice}
+            disabled={previewing || busy || active || starting || !view.hasGroqKey}
+            className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+          >
+            {previewing ? "Asking…" : "Ask"}
+          </button>
+          <p className="w-full text-[11px] text-zinc-600">
+            Text-only rehearsal; no audio is captured or recorded.
           </p>
         </div>
 
@@ -589,8 +634,8 @@ export function Settings() {
           question is detected or you press Answer now, the last few transcript lines and your saved
           background are sent to Groq for three bullets. Nothing is recorded to disk. Transcripts and
           answers stay in memory and are cleared when you start a new session, panic-hide, or quit.
-          Your background is stored on this PC in the app's settings file; API keys stay
-          DPAPI-encrypted.
+          Your background is stored on this PC in the app's settings file, encrypted with Windows
+          DPAPI like the API keys.
         </p>
       </section>
 

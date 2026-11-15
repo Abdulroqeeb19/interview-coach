@@ -78,6 +78,7 @@ export type Api = {
   toggleListening(): Promise<ListenerStatus>;
   answerNow(): Promise<AnswerStatus>;
   previewAnswer(): Promise<AnswerStatus>;
+  practiceAnswer(question: string): Promise<AnswerStatus>;
   testAudio(): Promise<AudioTestResult>;
   captureReady(): void;
   captureStarted(sampleRate: number): void;

@@ -2,7 +2,7 @@ import type { BrowserWindow } from "electron";
 import { openDeepgram, type DeepgramSession } from "./deepgram";
 import { keyFor } from "./store";
 import { generateAnswer, resetAnswer } from "./answers";
-import { isReconnectable, pushGap, reconnectDelay } from "../shared/reconnect";
+import { gapLimit, isReconnectable, pushGap, reconnectDelay } from "../shared/reconnect";
 import { looksLikeQuestion } from "../shared/questions";
 import type { AnswerStatus, AudioTestResult, ErrorInfo, ListenerStatus } from "../shared/types";
 
@@ -301,7 +301,9 @@ export function audioChunk(chunk: Buffer): void {
     session.send(chunk);
     return;
   }
-  if (status.state === "starting" || status.state === "listening") pushGap(gapAudio, chunk);
+  if (status.state === "starting" || status.state === "listening") {
+    pushGap(gapAudio, chunk, gapLimit(lastSampleRate || 48_000));
+  }
 }
 
 /** Test hook: simulates a network drop on the live socket. */

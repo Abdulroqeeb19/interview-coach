@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isReconnectable, MAX_GAP_BYTES, pushGap, reconnectDelay } from "./reconnect";
+import { gapLimit, isReconnectable, MAX_GAP_SECONDS, pushGap, reconnectDelay } from "./reconnect";
 
 describe("isReconnectable", () => {
   it("retries transient transport and server failures", () => {
@@ -29,10 +29,26 @@ describe("reconnectDelay", () => {
 });
 
 describe("pushGap", () => {
-  it("keeps the newest audio and stays within the cap", () => {
+  it("keeps the newest audio when a hard cap is hit", () => {
     const queue: Buffer[] = [];
-    for (let i = 0; i < 5; i += 1) pushGap(queue, Buffer.alloc(300_000, i));
-    expect(queue.reduce((sum, chunk) => sum + chunk.length, 0)).toBeLessThanOrEqual(MAX_GAP_BYTES);
+    for (let i = 0; i < 5; i += 1) pushGap(queue, Buffer.alloc(300_000, i), 1_000_000);
+    expect(queue.reduce((sum, chunk) => sum + chunk.length, 0)).toBeLessThanOrEqual(1_000_000);
     expect(queue.map((chunk) => chunk[0])).toEqual([2, 3, 4]);
+  });
+
+  it("holds every chunk from the full reconnect window", () => {
+    const queue: Buffer[] = [];
+    const limit = gapLimit(48_000);
+    const chunks = Math.ceil((MAX_GAP_SECONDS * 48_000 * 2) / 9_600);
+    for (let i = 0; i < chunks; i += 1) pushGap(queue, Buffer.alloc(9_600), limit);
+    expect(queue.length).toBe(chunks);
+    expect(queue.reduce((sum, chunk) => sum + chunk.length, 0)).toBeLessThanOrEqual(limit);
+  });
+});
+
+describe("gapLimit", () => {
+  it("covers the bounded retry window and scales with the capture rate", () => {
+    expect(gapLimit(48_000)).toBeGreaterThanOrEqual(48_000 * 2 * 37);
+    expect(gapLimit(96_000)).toBeGreaterThan(gapLimit(48_000));
   });
 });

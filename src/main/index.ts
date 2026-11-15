@@ -33,7 +33,7 @@ import {
   testCapture,
   testStarted,
 } from "./listener";
-import { answerStatus, previewAnswer, setAnswerPublisher } from "./answers";
+import { answerStatus, practiceAnswer, previewAnswer, setAnswerPublisher } from "./answers";
 import {
   applyPatch,
   ensureProfileEncrypted,
@@ -265,6 +265,10 @@ function registerIpc(): void {
   ipcMain.handle("listen:status", () => listenerStatus());
   ipcMain.handle("answer:now", () => answerNow());
   ipcMain.handle("answer:preview", () => previewAnswer());
+  ipcMain.handle("answer:practice", (_event, question: unknown) => {
+    if (typeof question !== "string") throw new Error("Invalid practice question.");
+    return practiceAnswer(question);
+  });
   ipcMain.handle("answer:status", () => answerStatus());
 
   ipcMain.handle("audio:test", async () => {

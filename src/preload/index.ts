@@ -17,6 +17,7 @@ const api: Api = {
   toggleListening: () => ipcRenderer.invoke("listen:toggle"),
   answerNow: () => ipcRenderer.invoke("answer:now"),
   previewAnswer: () => ipcRenderer.invoke("answer:preview"),
+  practiceAnswer: (question) => ipcRenderer.invoke("answer:practice", question),
   testAudio: () => ipcRenderer.invoke("audio:test"),
   captureReady: () => ipcRenderer.send("capture:ready"),
   captureStarted: (sampleRate) => ipcRenderer.send("capture:started", sampleRate),
