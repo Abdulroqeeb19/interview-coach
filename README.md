@@ -52,6 +52,10 @@ up within five seconds.
   `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` set so electron-builder notarizes it.
 - Capture, permissions, Keychain and notarization have not been verified on real Mac hardware in this
   repository yet.
+- CI: `.github/workflows/macos.yml` builds the DMG/ZIP on a GitHub macOS runner (manual run or a `v*`
+  tag). Set `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and
+  `APPLE_TEAM_ID` as repository secrets for a signed, notarized build; without them the artifact is
+  unsigned and Gatekeeper blocks it on other Macs.
 
 
 ## Listening
