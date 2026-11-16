@@ -34,6 +34,7 @@ import {
   testStarted,
 } from "./listener";
 import { answerStatus, practiceAnswer, previewAnswer, setAnswerPublisher } from "./answers";
+import { activateLicense, licenseStatus } from "./license";
 import {
   applyPatch,
   ensureProfileEncrypted,
@@ -56,11 +57,29 @@ import {
   showOverlay,
   toggleOverlay,
 } from "./windows";
+import {
+  chooseSyncFolder,
+  disableSync,
+  enableSync,
+  initSync,
+  setSyncAppliedHandler,
+  setSyncPublisher,
+  syncNow,
+  syncStatus,
+} from "./sync";
 
 let tray: Tray | null = null;
 let hotkeys: HotkeyStatus[] = [];
 
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
+
+// Chromium still gates macOS system-audio loopback behind these features in Electron 45.
+if (process.platform === "darwin") {
+  app.commandLine.appendSwitch(
+    "enable-features",
+    "MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride",
+  );
+}
 
 const settingsView = async () => ({
   ...(await publicSettings()),
@@ -69,6 +88,8 @@ const settingsView = async () => ({
   version: app.getVersion(),
   listener: listenerStatus(),
   answer: answerStatus(),
+  license: licenseStatus(),
+  sync: syncStatus(),
 });
 
 function broadcast(channel: string, payload: unknown): void {
@@ -87,6 +108,8 @@ function trayImage(): NativeImage {
   const name = nativeTheme.shouldUseDarkColors ? "tray-light.png" : "tray-dark.png";
   const dir = app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), "resources");
   const image = nativeImage.createFromPath(path.join(dir, name));
+  // The macOS menu bar expects a monochrome template image that follows the system appearance.
+  if (process.platform === "darwin") image.setTemplateImage(true);
   if (!image.isEmpty()) return image;
   return nativeImage.createFromPath(
     path.join(dir, name === "tray-light.png" ? "tray-dark.png" : "tray-light.png"),
@@ -194,19 +217,23 @@ function registerHotkeys(): void {
 }
 
 function configureCapture(): void {
-  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
-    const sources = await desktopCapturer.getSources({
-      types: ["screen"],
-      thumbnailSize: { width: 0, height: 0 },
-    });
-    const primary = screen.getPrimaryDisplay();
-    const source = sources.find((item) => item.display_id === String(primary.id)) ?? sources[0];
-    if (!source) {
-      callback({});
-      return;
-    }
-    callback({ video: source, audio: "loopback" });
-  });
+  session.defaultSession.setDisplayMediaRequestHandler(
+    async (_request, callback) => {
+      const sources = await desktopCapturer.getSources({
+        types: ["screen"],
+        thumbnailSize: { width: 0, height: 0 },
+      });
+      const primary = screen.getPrimaryDisplay();
+      const source = sources.find((item) => item.display_id === String(primary.id)) ?? sources[0];
+      if (!source) {
+        callback({});
+        return;
+      }
+      callback({ video: source, audio: "loopback" });
+    },
+    // macOS only starts the ScreenCaptureKit audio tap from the system picker.
+    { useSystemPicker: process.platform === "darwin" },
+  );
 
   // getDisplayMedia asks for "display-capture", not just "media".
   const allowed = (permission: string) => permission === "media" || permission === "display-capture";
@@ -237,7 +264,7 @@ function sanitizeError(raw: unknown): ErrorInfo {
       hint: text(input.hint, "Try starting again."),
     };
   }
-  return classifyCaptureError(raw);
+  return classifyCaptureError(raw, process.platform);
 }
 
 function registerIpc(): void {
@@ -250,6 +277,7 @@ function registerIpc(): void {
     await refreshAnswerAvailability();
     applyClickThrough();
     refreshTray();
+    void syncNow();
     return settingsView();
   });
 
@@ -270,6 +298,21 @@ function registerIpc(): void {
     return practiceAnswer(question);
   });
   ipcMain.handle("answer:status", () => answerStatus());
+
+  ipcMain.handle("license:activate", (_event, token: unknown) => {
+    if (typeof token !== "string") throw new Error("Paste a license key.");
+    return activateLicense(token);
+  });
+
+  ipcMain.handle("sync:choose-folder", () => chooseSyncFolder());
+  ipcMain.handle("sync:enable", (_event, folder: unknown, passphrase: unknown) => {
+    if (typeof folder !== "string" || typeof passphrase !== "string") {
+      throw new Error("Invalid sync settings.");
+    }
+    return enableSync(folder, passphrase);
+  });
+  ipcMain.handle("sync:disable", () => disableSync());
+  ipcMain.handle("sync:now", () => syncNow());
 
   ipcMain.handle("audio:test", async () => {
     const host = await overlayForCapture();
@@ -352,12 +395,20 @@ if (!gotLock) {
       }
       broadcast("answer:status", status);
     });
+    setSyncPublisher((next) => broadcast("sync:status", next));
+    setSyncAppliedHandler(async (hotkeysChanged) => {
+      if (hotkeysChanged) registerHotkeys();
+      applyClickThrough();
+      refreshTray();
+      broadcast("settings:changed", await settingsView());
+    });
     onOverlayClosed(() => captureEnded());
     createOverlayWindow();
     if (process.env.SMOKE_CAPTURE_SETTINGS) openSettingsWindow();
     createTray();
     registerHotkeys();
     registerIpc();
+    void initSync();
 
     if (process.env.SMOKE_AUDIO_TEST) {
       setTimeout(async () => {

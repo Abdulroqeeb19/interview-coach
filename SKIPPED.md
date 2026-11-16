@@ -1,8 +1,8 @@
-# Skipped features: challenges, risks and paths
+# Skipped features: challenges, risks and what shipped
 
-This is the working analysis for the four features that were left out of scope. The reconnect-gap
-risk is fixed in code; text-only practice is shipped. macOS, billing and cloud sync still need a
-product or credential decision, so they are not faked here.
+This is the working analysis for the four features that were left out of scope. Three of them are
+now built in their local-first form; the remaining work is hardware, payment operations and product
+decisions, not code that can be faked.
 
 ## Status
 
@@ -10,33 +10,45 @@ product or credential decision, so they are not faked here.
 |---|---|---|
 | Reconnect gap | Fixed | Buffer is sized to the whole retry window, not 1 MB. No audio is dropped while a retry can still succeed. |
 | Practice mode | Text-only version shipped | Decide whether microphone answers, scoring and history are wanted. |
-| macOS support | Analysed, not built | A Mac for capture/permission testing and an Apple Developer ID for signing/notarization. |
-| Billing | Analysed, blocked | Provider, price IDs, backend/webhook, signing key and legal copy. |
-| Cloud sync | Analysed, blocked | Backend/auth choice, or approval of the encrypted-folder variant. |
+| macOS support | Code and packaging done | A real Mac to verify capture/permissions/Keychain, then Developer ID signing and notarization. |
+| Billing | Offline trial and signed licenses shipped | Payment collection, refunds, receipts, tax and legal copy are manual. |
+| Cloud sync | Encrypted-folder sync shipped | A hosted backend only if accounts, revocation or device limits are wanted. |
 
 ## macOS support
 
-The app is Windows-shaped today: WASAPI loopback through `getDisplayMedia`, DPAPI storage, a Windows
+The app was Windows-shaped: WASAPI loopback through `getDisplayMedia`, DPAPI storage, a Windows
 installer and Windows-first hotkeys.
 
-**Challenges**
+**What shipped**
+
+- `src/main/secrets.ts` selects storage per platform: async DPAPI on Windows, sync Keychain
+  `safeStorage` on macOS. Store errors now say "system credential encryption", and a missing store
+  refuses to write rather than falling back to plaintext.
+- Chromium's macOS loopback features are enabled only on macOS, and the capture handler uses
+  `useSystemPicker: true` there because ScreenCaptureKit audio needs Electron's own picker.
+- Capture errors carry macOS-specific hints (Screen & System Audio Recording, output device).
+- `electron-builder.yml` has `dmg`/`zip` targets for x64 and arm64, hardened runtime, an
+  entitlements file and a screen-capture usage description.
+- `npm run package:mac` builds locally; `npm run package:mac:release` adds notarization once
+  `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` are set.
+- The menu bar icon is a template image so it follows light/dark appearance.
+
+**Challenges that remain**
 
 - **System audio is version- and permission-gated.** macOS 13.2+ can capture system audio without a
-  kernel extension; older versions cannot. Electron's custom screen picker plus `audio: "loopback"`
-  has known failures on current macOS (electron/electron#52738); some versions need Chromium feature
-  flags, and newer versions changed the CoreAudio Tap path again.
+  kernel extension; older versions cannot. Electron's custom picker plus `audio: "loopback"` has
+  known failures (electron/electron#52738); the flags and system picker here still need a real
+  hardware run. If the picker does not offer audio, the app records silence.
 - **Screen Recording / System Audio Recording permission.** The first capture triggers a TCC prompt.
   A hidden overlay may not surface it clearly. If denied, capture can return silence rather than a
   useful error, and the user must fix it in System Settings.
-- **Keychain instead of DPAPI.** `safeStorage` uses Keychain on macOS. Async availability can report
-  true on an unsigned bundle while encryption still fails (electron/electron#55433). Existing
-  Windows DPAPI blobs cannot be decrypted on macOS; keys must be re-entered.
-- **Hotkeys and UX.** `Control+Shift+…` defaults are wrong for Mac users; `CommandOrControl` and a
-  Dock/tray review are needed. Overlay levels, Spaces and full-screen behaviour differ.
+- **Keychain.** Async availability can report true on an unsigned bundle while encryption still fails
+  (electron/electron#55433), which is why macOS uses the sync API. Existing Windows DPAPI blobs
+  cannot be decrypted on macOS; keys must be re-entered.
+- **Hotkeys and UX.** Defaults are still `Control+Shift+…`; they work on macOS and can be rebound.
+  Overlay levels, Spaces and full-screen behaviour differ and have not been reviewed on hardware.
 - **Packaging.** A macOS build must be produced on macOS. It needs an `.icns`, hardened runtime,
   entitlements, Developer ID signing and notarization. An unsigned DMG is blocked by Gatekeeper.
-- **Testing.** There is no Mac in this environment. Capture, permission prompts, Keychain and
-  notarization cannot be verified here.
 
 **Risks**
 
@@ -45,29 +57,38 @@ installer and Windows-first hotkeys.
 - Keychain prompts or failures can block settings and key storage.
 - Notarization requires an Apple Developer account and macOS CI.
 
-**Smallest complete path**
+**Next steps**
 
-1. Gate the app to macOS 13.2+ and show a clear unsupported-version message.
-2. Add a platform secrets adapter with a sync Keychain fallback and a clear "re-enter keys" migration.
-3. Resolve the custom-picker/loopback issue on real hardware (system picker or supported flags).
-4. Add permission preflight and macOS-specific capture hints.
-5. Add `mac` build targets, entitlements and a macOS CI job; sign and notarize.
-6. Verify on Intel and Apple Silicon before calling it supported.
+1. Run `npm run package:mac` on the Mac and open the unsigned app.
+2. Start listening against a video call and confirm words appear; test the permission prompt and a
+   denied permission.
+3. Re-enter keys, confirm they survive a restart (Keychain), and check hotkeys/overlay on a second
+   display and a full-screen call.
+4. Sign and notarize with `npm run package:mac:release`, then test the notarized DMG on a clean Mac.
 
 ## Billing
 
-There is no payment, trial, entitlement or license check.
+There was no payment, trial, entitlement or license check.
 
-**Challenges**
+**What shipped**
 
-- **Provider and backend.** Stripe, Paddle or Lemon Squeezy all need an account, price IDs, a
-  webhook endpoint, license issuance, refunds, receipts and tax/VAT handling.
-- **Secrets.** A desktop app can be unpacked. A provider secret in the app is a leak; entitlement
-  checks must be server-issued and locally verifiable, not a client-side boolean.
-- **Offline use.** Interviews happen on locked-down networks. A license needs a signed offline token
-  with an expiry/grace period and a restore path.
-- **Identity and devices.** No account system exists. Email/licence identity, device limits,
-  transfer, revocation and "restore purchase" all need decisions.
+- A 14-day trial starts on first launch and is stored in the settings file.
+- Licenses are compact Ed25519 tokens: `IC1.<base64url payload>.<base64url signature>` with
+  `{ v, email, plan, issued, expires }`. The app ships only the public key; verification checks the
+  signature, shape and expiry, with a 4 KB cap.
+- `scripts/make-license-key.cjs` generates the keypair outside the repo, and
+  `scripts/issue-license.cjs <email> [days|lifetime]` prints a key. The private key for this build was
+  generated at `~/.interview-coach-license/private.pem` and is not committed.
+- Settings shows trial days left, the licensed email and expiry, and activates a pasted key.
+- Listening, answers and practice are gated; a valid license works fully offline. An in-flight
+  session is not cut off when a license expires.
+
+**Challenges that remain**
+
+- **Payment collection.** Stripe, Paddle or Lemon Squeezy need an account, checkout, receipts,
+  refunds and tax/VAT handling. Until then, keys are issued manually after payment.
+- **Identity and devices.** No account system exists. Licenses are not bound to a device, not
+  revocable and not transferable in a controlled way; a leaked key works until it expires.
 - **Compliance.** PCI scope, privacy policy, terms, refund policy and tax registration are product
   and legal work, not code.
 - **Pricing.** Plan names, trial length and price are product decisions.
@@ -75,49 +96,60 @@ There is no payment, trial, entitlement or license check.
 **Risks**
 
 - Charging a user who then cannot unlock the app, or locking out a paying user when validation fails.
-- Leaked provider secrets or forged licences.
+- Leaked private key or forged licences.
 - Refund, chargeback and tax liability.
-- A paywall added without a pricing decision can break existing users.
+- Clock rollback extends the trial; offline validation cannot prevent it.
 
-**Smallest complete path**
+**Full path if this grows**
 
-- Provider-hosted checkout, a small backend webhook, and an Ed25519-signed offline licence token
-  (plan, expiry, device limit). The app ships only the public key.
-- 14-day trial, grace period, restore purchase, and a support path for failed validation.
-- Needs provider account, price IDs, webhook secret, signing key and legal copy.
+Provider-hosted checkout, a small webhook backend that issues the same signed tokens, a device-limit
+field in the payload, and a revocation list checked when online. The app already verifies the token,
+so the backend only needs to sign and deliver it.
 
 ## Cloud sync
 
-Settings and **Your background** are local-only.
+Settings and **Your background** were local-only.
 
-**Challenges**
+**What shipped**
 
-- **Backend and auth.** Accounts, a database, per-user encryption keys, schema migrations, rate
-  limits, offline queue and account recovery.
-- **Conflict resolution.** Last-write-wins destroys edits. Profile and preferences need versioning
-  or field-level merge, plus tombstones for deletes.
-- **PII.** The background is personal data. Server-side encryption, key management, deletion and
-  export are required. API keys should not sync at all: syncing them widens the blast radius.
-- **Offline and multi-device.** Edits made offline must merge without loops or duplicate writes.
-- **Trust.** Users may not want interview background in a cloud; sync must be opt-in and deletable.
+- **Sync** in Settings picks a folder inside OneDrive, Dropbox or iCloud Drive and asks for a
+  passphrase (8+ characters).
+- The app writes `interview-coach-sync.json` with AES-256-GCM, a random salt/IV and a
+  scrypt-derived key. Only the background, click-through and hotkeys are included; API keys never
+  are.
+- The passphrase is stored encrypted by the system credential store, so it is not retyped.
+- The folder is polled every five seconds. A changed file is decrypted and applied; a local change
+  is written with a temp file and rename.
+- If both sides changed, the remote copy wins and the local copy is written as
+  `interview-coach-sync.conflict-<time>-<device>.json`. A wrong passphrase or damaged file stops the
+  sync instead of overwriting it.
+- `npm run check:sync` covers encryption, remote apply, the conflict copy and the wrong-passphrase
+  guard.
+
+**Challenges that remain**
+
+- **Conflict resolution is whole-file, not a merge.** The user keeps both versions but must copy
+  fields across by hand. Field-level merge needs a base revision per field and is not worth it for
+  three settings.
+- **Clock skew.** The file carries `updatedAt` for display only; change detection uses a content
+  hash, so a wrong clock does not cause false writes.
+- **PII.** The background is personal data. It leaves the machine only when the user turns sync on,
+  and only encrypted. There is no server-side deletion because there is no server.
+- **Offline and multi-device.** Edits made offline are marked dirty and pushed on the next launch.
+  Two devices writing at the same moment produce a conflict copy on the loser, never a silent loss.
+- **Trust.** Sync is opt-in and can be turned off; the folder copy is left in place so the user can
+  delete it deliberately.
 
 **Risks**
 
-- Data loss from bad merges, account takeover, PII leak and regulatory exposure.
-- Sync loops and duplicate writes.
-- A synced API key leaks every provider credential at once.
+- Data loss from bad merges, a lost passphrase or a deleted cloud folder.
+- A synced API key would leak every provider credential at once; keys are excluded by design.
+- A cloud provider can read file metadata and the fact that the app is used, but not the contents.
 
-**Smallest complete path (no backend)**
+**Full path if this grows**
 
-- "Sync folder": the user picks a folder inside OneDrive, Dropbox or iCloud Drive. The app writes an
-  encrypted, versioned settings blob; a passphrase-derived key (scrypt/Argon2 + AES-GCM) makes it
-  portable across devices. Only profile and preferences sync; keys never do. Divergence creates a
-  conflict copy instead of overwriting.
-- This uses the user's existing cloud drive and needs no account or server.
-
-**Full path**
-
-- Auth + backend + per-user keys. Needs a provider and deployment decision.
+Auth + backend + per-user keys, for accounts, revocation, device limits and a web view. The current
+file format can stay as the offline cache.
 
 ## Practice mode
 

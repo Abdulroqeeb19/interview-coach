@@ -1,4 +1,5 @@
-import { app, safeStorage } from "electron";
+import { app } from "electron";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -7,7 +8,9 @@ import {
   normalizeAccelerator,
   type HotkeyAction,
 } from "../shared/hotkeys";
+import type { SyncPayload } from "../shared/sync";
 import type { KeyName, PublicSettings } from "../shared/types";
+import { decrypt, encrypt, encryptionAvailable } from "./secrets";
 
 type Stored = {
   version: 1;
@@ -16,6 +19,11 @@ type Stored = {
   overlay: { x: number | null; y: number | null };
   hotkeys: Partial<Record<HotkeyAction, string>>;
   profile: string;
+  trialStartedAt: number;
+  license: string;
+  deviceId: string;
+  sync: { folder: string; passphrase: string } | null;
+  syncDirty: boolean;
 };
 
 const DEFAULTS: Stored = {
@@ -25,6 +33,11 @@ const DEFAULTS: Stored = {
   overlay: { x: null, y: null },
   hotkeys: {},
   profile: "",
+  trialStartedAt: 0,
+  license: "",
+  deviceId: "",
+  sync: null,
+  syncDirty: false,
 };
 
 const MAX_PROFILE_CHARS = 2_000;
@@ -68,6 +81,12 @@ export function initSettings(filePath?: string): void {
       overlay: { x: asNumberOrNull(overlay.x), y: asNumberOrNull(overlay.y) },
       hotkeys,
       profile: typeof raw.profile === "string" ? raw.profile : "",
+      trialStartedAt:
+        typeof raw.trialStartedAt === "number" && raw.trialStartedAt > 0 ? raw.trialStartedAt : 0,
+      license: typeof raw.license === "string" ? raw.license : "",
+      deviceId: typeof raw.deviceId === "string" ? raw.deviceId : "",
+      sync: readSync(raw.sync),
+      syncDirty: raw.syncDirty === true,
     };
     resetProfileCache();
   } catch {
@@ -81,6 +100,31 @@ export function initSettings(filePath?: string): void {
     state = structuredClone(DEFAULTS);
     resetProfileCache();
   }
+
+  // The trial starts at first launch; the device id names conflict copies.
+  let changed = false;
+  if (!state.trialStartedAt) {
+    state.trialStartedAt = Date.now();
+    changed = true;
+  }
+  if (!state.deviceId) {
+    state.deviceId = randomBytes(4).toString("hex");
+    changed = true;
+  }
+  if (changed) {
+    try {
+      persist();
+    } catch (error) {
+      console.warn("[settings] could not save the trial start", error);
+    }
+  }
+}
+
+function readSync(raw: unknown): Stored["sync"] {
+  if (!raw || typeof raw !== "object") return null;
+  const input = raw as Record<string, unknown>;
+  if (typeof input.folder !== "string" || typeof input.passphrase !== "string") return null;
+  return { folder: input.folder, passphrase: input.passphrase };
 }
 
 function persist(): void {
@@ -94,8 +138,7 @@ export async function keyFor(name: KeyName): Promise<string> {
   const encrypted = state.keys[name];
   if (!encrypted) return "";
   try {
-    const { result } = await safeStorage.decryptStringAsync(Buffer.from(encrypted, "base64"));
-    return result;
+    return await decrypt(encrypted);
   } catch {
     // Wrong Windows user or a reset credential: treat as not configured.
     return "";
@@ -108,15 +151,16 @@ async function setKey(name: KeyName, value: string | null): Promise<void> {
     persist();
     return;
   }
-  if (!(await safeStorage.isAsyncEncryptionAvailable())) {
-    throw new Error("Windows credential encryption is unavailable, so this key cannot be stored safely.");
+  if (!(await encryptionAvailable())) {
+    throw new Error("System credential encryption is unavailable, so this key cannot be stored safely.");
   }
-  state.keys[name] = (await safeStorage.encryptStringAsync(value)).toString("base64");
+  state.keys[name] = await encrypt(value);
   persist();
 }
 
 export function setClickThrough(value: boolean): void {
   state.clickThrough = value;
+  state.syncDirty = true;
   persist();
 }
 
@@ -179,8 +223,7 @@ export async function profileText(): Promise<string> {
     return "";
   }
   try {
-    const { result } = await safeStorage.decryptStringAsync(Buffer.from(state.profile, "base64"));
-    profilePlain = result.slice(0, MAX_PROFILE_CHARS);
+    profilePlain = (await decrypt(state.profile)).slice(0, MAX_PROFILE_CHARS);
     profileLoaded = true;
     return profilePlain;
   } catch {
@@ -201,8 +244,8 @@ export async function ensureProfileEncrypted(): Promise<void> {
     persist();
     return;
   }
-  if (!(await safeStorage.isAsyncEncryptionAvailable())) return;
-  state.profile = (await safeStorage.encryptStringAsync(value)).toString("base64");
+  if (!(await encryptionAvailable())) return;
+  state.profile = await encrypt(value);
   profileNeedsEncryption = false;
   persist();
 }
@@ -233,17 +276,20 @@ export async function applyPatch(patch: unknown): Promise<void> {
   if ("profile" in input) {
     if (typeof input.profile !== "string") throw new Error("Invalid background.");
     const value = input.profile.slice(0, MAX_PROFILE_CHARS);
-    if (value && !(await safeStorage.isAsyncEncryptionAvailable())) {
+    if (value && !(await encryptionAvailable())) {
       throw new Error(
-        "Windows credential encryption is unavailable, so the background cannot be stored safely.",
+        "System credential encryption is unavailable, so the background cannot be stored safely.",
       );
     }
-    state.profile = value
-      ? (await safeStorage.encryptStringAsync(value)).toString("base64")
-      : "";
+    state.profile = value ? await encrypt(value) : "";
     profilePlain = value;
     profileLoaded = true;
     profileNeedsEncryption = false;
+    persist();
+  }
+
+  if ("hotkeys" in input || "profile" in input) {
+    state.syncDirty = true;
     persist();
   }
 }
@@ -260,4 +306,78 @@ export function saveOverlayPosition(x: number, y: number): void {
   } catch (error) {
     console.warn("[settings] could not save overlay position", error);
   }
+}
+
+export function licenseToken(): string {
+  return state.license;
+}
+
+export function trialStartedAt(): number {
+  return state.trialStartedAt;
+}
+
+export function saveLicenseToken(token: string): void {
+  state.license = token.slice(0, 4_096);
+  persist();
+}
+
+export function deviceId(): string {
+  return state.deviceId;
+}
+
+export function syncDirty(): boolean {
+  return state.syncDirty;
+}
+
+export function setSyncDirty(value: boolean): void {
+  if (state.syncDirty === value) return;
+  state.syncDirty = value;
+  persist();
+}
+
+/** Decrypts the stored sync passphrase, or null when sync is off or the credential is gone. */
+export async function syncConfig(): Promise<{ folder: string; passphrase: string } | null> {
+  if (!state.sync) return null;
+  try {
+    return { folder: state.sync.folder, passphrase: await decrypt(state.sync.passphrase) };
+  } catch {
+    return null;
+  }
+}
+
+export async function setSyncConfig(folder: string | null, passphrase?: string): Promise<void> {
+  if (!folder) {
+    state.sync = null;
+    state.syncDirty = false;
+    persist();
+    return;
+  }
+  const secret = passphrase?.trim() || (state.sync ? await decrypt(state.sync.passphrase) : "");
+  if (!secret) throw new Error("Enter a sync passphrase.");
+  if (!(await encryptionAvailable())) {
+    throw new Error("System credential encryption is unavailable, so the sync passphrase cannot be stored.");
+  }
+  state.sync = { folder, passphrase: await encrypt(secret) };
+  persist();
+}
+
+export function hotkeyOverrides(): Partial<Record<HotkeyAction, string>> {
+  return { ...state.hotkeys };
+}
+
+/** Applies a decrypted sync payload without marking it dirty for the next push. */
+export async function applySynced(payload: SyncPayload): Promise<{ hotkeysChanged: boolean }> {
+  const before = JSON.stringify(hotkeyConfig());
+  const profile = payload.profile.slice(0, MAX_PROFILE_CHARS);
+  if (profile && !(await encryptionAvailable())) {
+    throw new Error("System credential encryption is unavailable, so the synced background cannot be stored.");
+  }
+  state.profile = profile ? await encrypt(profile) : "";
+  profilePlain = profile;
+  profileLoaded = true;
+  profileNeedsEncryption = false;
+  state.clickThrough = payload.clickThrough;
+  state.hotkeys = { ...payload.hotkeys };
+  persist();
+  return { hotkeysChanged: JSON.stringify(hotkeyConfig()) !== before };
 }

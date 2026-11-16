@@ -18,6 +18,11 @@ const api: Api = {
   answerNow: () => ipcRenderer.invoke("answer:now"),
   previewAnswer: () => ipcRenderer.invoke("answer:preview"),
   practiceAnswer: (question) => ipcRenderer.invoke("answer:practice", question),
+  activateLicense: (token) => ipcRenderer.invoke("license:activate", token),
+  chooseSyncFolder: () => ipcRenderer.invoke("sync:choose-folder"),
+  enableSync: (folder, passphrase) => ipcRenderer.invoke("sync:enable", folder, passphrase),
+  disableSync: () => ipcRenderer.invoke("sync:disable"),
+  syncNow: () => ipcRenderer.invoke("sync:now"),
   testAudio: () => ipcRenderer.invoke("audio:test"),
   captureReady: () => ipcRenderer.send("capture:ready"),
   captureStarted: (sampleRate) => ipcRenderer.send("capture:started", sampleRate),
@@ -31,6 +36,8 @@ const api: Api = {
   onListenerStatus: (callback) => subscribe("listener:status", callback),
   onAnswerStatus: (callback) => subscribe("answer:status", callback),
   onHotkeys: (callback) => subscribe("hotkeys:changed", callback),
+  onSyncStatus: (callback) => subscribe("sync:status", callback),
+  onSettingsChanged: (callback) => subscribe("settings:changed", callback),
 };
 
 contextBridge.exposeInMainWorld("api", api);

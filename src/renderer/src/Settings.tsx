@@ -26,6 +26,10 @@ export function Settings() {
   const [profileDraft, setProfileDraft] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [practiceQuestion, setPracticeQuestion] = useState<string>(PRACTICE_QUESTIONS[0]);
+  const [licenseDraft, setLicenseDraft] = useState("");
+  const [syncFolder, setSyncFolder] = useState<string | null>(null);
+  const [syncPassphrase, setSyncPassphrase] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   const hotkeySignature = view?.hotkeys.map((hotkey) => `${hotkey.action}:${hotkey.accelerator}`).join("|") ?? "";
@@ -53,12 +57,21 @@ export function Settings() {
     const offHotkeys = window.api.onHotkeys((hotkeys) => {
       setView((current) => (current ? { ...current, hotkeys } : current));
     });
+    const offSync = window.api.onSyncStatus((sync) => {
+      setView((current) => (current ? { ...current, sync } : current));
+    });
+    const offSettings = window.api.onSettingsChanged((next) => {
+      setView(next);
+      setProfileDraft(next.profile);
+    });
 
     return () => {
       cancelled = true;
       offStatus();
       offAnswer();
       offHotkeys();
+      offSync();
+      offSettings();
     };
   }, []);
 
@@ -188,6 +201,77 @@ export function Settings() {
     }
   }
 
+  async function activate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!licenseDraft.trim()) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const license = await window.api.activateLicense(licenseDraft.trim());
+      setView((current) => (current ? { ...current, license } : current));
+      setLicenseDraft("");
+      setNotice({ kind: "ok", text: "License activated." });
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pickSyncFolder() {
+    try {
+      const folder = await window.api.chooseSyncFolder();
+      if (folder) setSyncFolder(folder);
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    }
+  }
+
+  async function turnOnSync(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!syncFolder) return;
+    setSyncBusy(true);
+    setNotice(null);
+    try {
+      const sync = await window.api.enableSync(syncFolder, syncPassphrase);
+      setView((current) => (current ? { ...current, sync } : current));
+      setSyncFolder(null);
+      setSyncPassphrase("");
+      setNotice({ kind: "ok", text: "Sync is on." });
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function turnOffSync() {
+    setSyncBusy(true);
+    setNotice(null);
+    try {
+      const sync = await window.api.disableSync();
+      setView((current) => (current ? { ...current, sync } : current));
+      setNotice({ kind: "ok", text: "Sync is off. The folder copy was left in place." });
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function runSyncNow() {
+    setSyncBusy(true);
+    setNotice(null);
+    try {
+      const sync = await window.api.syncNow();
+      setView((current) => (current ? { ...current, sync } : current));
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
   if (!view) {
     return (
       <div className="grid min-h-screen place-items-center text-sm text-zinc-400">
@@ -204,6 +288,8 @@ export function Settings() {
   const answer = view.answer;
   const bullets = answerLines(answer.text);
   const answerKey = view.hotkeys.find((hotkey) => hotkey.action === "answer")?.accelerator;
+  const entitled = view.license.state !== "expired";
+  const sync = view.sync;
 
   return (
     <div className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-8 py-8 text-zinc-200">
@@ -271,7 +357,7 @@ export function Settings() {
           <button
             type="button"
             onClick={startListening}
-            disabled={busy || testing || starting || active || !view.hasDeepgramKey}
+            disabled={busy || testing || starting || active || !view.hasDeepgramKey || !entitled}
             className="rounded-lg bg-[#7cffb2] px-3.5 py-2 text-[13px] font-semibold text-[#06110b] transition-opacity hover:opacity-90 disabled:opacity-40"
           >
             Start listening
@@ -296,6 +382,11 @@ export function Settings() {
 
         {!view.hasDeepgramKey && (
           <p className="mt-2 text-[11.5px] text-amber-400">Add a Deepgram key below to start listening.</p>
+        )}
+        {!entitled && (
+          <p className="mt-2 text-[11.5px] text-amber-400">
+            The trial has ended. Enter a license key below to start listening.
+          </p>
         )}
 
         {testResult && (
@@ -377,7 +468,7 @@ export function Settings() {
           <button
             type="button"
             onClick={previewAnswer}
-            disabled={previewing || busy || !view.hasGroqKey}
+            disabled={previewing || busy || !view.hasGroqKey || !entitled}
             className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
           >
             {previewing ? "Asking Groq…" : "Preview an answer"}
@@ -409,7 +500,7 @@ export function Settings() {
           <button
             type="button"
             onClick={practice}
-            disabled={previewing || busy || active || starting || !view.hasGroqKey}
+            disabled={previewing || busy || active || starting || !view.hasGroqKey || !entitled}
             className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
           >
             {previewing ? "Asking…" : "Ask"}
@@ -464,8 +555,8 @@ export function Settings() {
       <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
         <h2 className="text-sm font-semibold text-white">API keys</h2>
         <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
-          Encrypted with Windows DPAPI and stored on this PC only. Keys are sent only to Deepgram and
-          Groq.
+          Encrypted with your system credential store (DPAPI on Windows, Keychain on macOS) and
+          stored on this PC only. Keys are sent only to Deepgram and Groq.
         </p>
 
         <form className="mt-4 space-y-4" onSubmit={saveKeys}>
@@ -628,14 +719,167 @@ export function Settings() {
       </section>
 
       <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-white">License</h2>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
+              {view.license.state === "trial"
+                ? `Trial: ${view.license.daysLeft} day${view.license.daysLeft === 1 ? "" : "s"} left. No account is needed; the key works offline.`
+                : view.license.state === "licensed"
+                  ? view.license.expiresAt === null
+                    ? `Licensed to ${view.license.email} (lifetime).`
+                    : `Licensed to ${view.license.email} until ${new Date(view.license.expiresAt).toLocaleDateString()}.`
+                  : "The trial has ended. Listening and answers need a license key."}
+            </p>
+          </div>
+          <span
+            className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] ${
+              view.license.state === "licensed"
+                ? "border-[#7cffb2]/40 text-[#7cffb2]"
+                : view.license.state === "trial"
+                  ? "border-amber-400/40 text-amber-300"
+                  : "border-red-400/40 text-red-300"
+            }`}
+          >
+            {view.license.state === "licensed" ? "Pro" : view.license.state === "trial" ? "Trial" : "Expired"}
+          </span>
+        </div>
+
+        <form className="mt-4 flex flex-wrap items-center gap-2" onSubmit={activate}>
+          <input
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            value={licenseDraft}
+            disabled={busy}
+            onChange={(event) => setLicenseDraft(event.target.value)}
+            placeholder="Paste an IC1… license key"
+            aria-label="License key"
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-[12px] outline-none placeholder:text-zinc-600 focus:border-[#7cffb2]/60 disabled:opacity-50"
+          />
+          <button
+            type="submit"
+            disabled={busy || !licenseDraft.trim()}
+            className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+          >
+            Activate
+          </button>
+        </form>
+        <p className="mt-2 text-[11px] text-zinc-600">
+          The key is verified on this PC and never sent anywhere.
+        </p>
+      </section>
+
+      <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Sync</h2>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
+              Writes an encrypted settings file into a folder your cloud drive already syncs. Only the
+              background, click-through and hotkeys are copied; API keys never are.
+            </p>
+          </div>
+          <span
+            className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] ${
+              sync.state === "error"
+                ? "border-red-400/40 text-red-300"
+                : sync.enabled
+                  ? "border-[#7cffb2]/40 text-[#7cffb2]"
+                  : "border-white/10 text-zinc-400"
+            }`}
+          >
+            {!sync.enabled ? "Off" : sync.state === "error" ? "Error" : sync.state === "syncing" ? "Syncing…" : "On"}
+          </span>
+        </div>
+
+        {sync.enabled ? (
+          <div className="mt-4 space-y-3">
+            <p className="break-all text-[12px] text-zinc-400">{sync.folder}</p>
+            <p className="text-[11.5px] leading-relaxed text-zinc-500">
+              {sync.state === "error"
+                ? (sync.error ?? "Sync failed.")
+                : sync.state === "syncing"
+                  ? "Syncing…"
+                  : sync.lastSyncedAt
+                    ? `Last synced at ${new Date(sync.lastSyncedAt).toLocaleTimeString()}.`
+                    : "Waiting for the first sync."}
+            </p>
+            {sync.conflict && (
+              <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11.5px] leading-relaxed text-amber-200">
+                Both copies changed, so this device's previous settings were kept in{" "}
+                <span className="break-all font-mono">{sync.conflict}</span>.
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={runSyncNow}
+                disabled={syncBusy}
+                className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+              >
+                {syncBusy ? "Syncing…" : "Sync now"}
+              </button>
+              <button
+                type="button"
+                onClick={turnOffSync}
+                disabled={syncBusy}
+                className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+              >
+                Turn off sync
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form className="mt-4 space-y-3" onSubmit={turnOnSync}>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={pickSyncFolder}
+                disabled={syncBusy}
+                className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+              >
+                Choose folder…
+              </button>
+              <span className="min-w-0 break-all text-[12px] text-zinc-400">
+                {syncFolder ?? "No folder chosen"}
+              </span>
+            </div>
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={syncPassphrase}
+              disabled={syncBusy}
+              onChange={(event) => setSyncPassphrase(event.target.value)}
+              placeholder="Sync passphrase (8+ characters)"
+              aria-label="Sync passphrase"
+              className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-[13px] outline-none placeholder:text-zinc-600 focus:border-[#7cffb2]/60 disabled:opacity-50"
+            />
+            <button
+              type="submit"
+              disabled={syncBusy || !syncFolder || syncPassphrase.trim().length < 8}
+              className="rounded-lg bg-[#7cffb2] px-3.5 py-2 text-[13px] font-semibold text-[#06110b] transition-opacity hover:opacity-90 disabled:opacity-40"
+            >
+              Turn on sync
+            </button>
+            <p className="text-[11px] leading-relaxed text-zinc-600">
+              Use the same passphrase on every device. It cannot be recovered; it is stored encrypted
+              on this PC so you do not retype it.
+            </p>
+          </form>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
         <h2 className="text-sm font-semibold text-white">Privacy</h2>
         <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-500">
           While listening, the audio your PC plays is streamed to Deepgram for transcription. When a
           question is detected or you press Answer now, the last few transcript lines and your saved
           background are sent to Groq for three bullets. Nothing is recorded to disk. Transcripts and
           answers stay in memory and are cleared when you start a new session, panic-hide, or quit.
-          Your background is stored on this PC in the app's settings file, encrypted with Windows
-          DPAPI like the API keys.
+          Your background is stored on this PC in the app's settings file, encrypted with the system
+          credential store like the API keys. If sync is on, it is also written to your chosen folder
+          encrypted with your passphrase.
         </p>
       </section>
 

@@ -4,7 +4,11 @@ import type { ErrorInfo } from "./types";
  * Maps browser capture failures to something the user can act on. The Windows loopback
  * path throws NotReadableError most often; that hint is the one that matters in practice.
  */
-export function classifyCaptureError(error: unknown): ErrorInfo {
+export function classifyCaptureError(
+  error: unknown,
+  platform: NodeJS.Platform = "win32",
+): ErrorInfo {
+  const mac = platform === "darwin";
   const name =
     error && typeof error === "object" && "name" in error
       ? String((error as { name: unknown }).name)
@@ -23,21 +27,27 @@ export function classifyCaptureError(error: unknown): ErrorInfo {
       return {
         code: "permission-denied",
         message,
-        hint: "Allow screen and audio capture when Windows asks, then start again.",
+        hint: mac
+          ? "Open System Settings > Privacy & Security > Screen & System Audio Recording, enable Interview Coach, then start again."
+          : "Allow screen and audio capture when Windows asks, then start again.",
       };
     case "NotFoundError":
     case "DevicesNotFoundError":
       return {
         code: "no-device",
         message,
-        hint: "Windows found no playback device. Connect or enable speakers or headphones, then start again.",
+        hint: mac
+          ? "macOS found no output device. Connect or enable speakers or headphones, then start again."
+          : "Windows found no playback device. Connect or enable speakers or headphones, then start again.",
       };
     case "NotReadableError":
     case "TrackStartError":
       return {
         code: "loopback-failed",
         message,
-        hint: "Windows could not open system audio. Set the correct default playback device, turn off audio enhancements, then start again.",
+        hint: mac
+          ? "macOS could not start system audio. Allow Screen & System Audio Recording, check the output device, then start again."
+          : "Windows could not open system audio. Set the correct default playback device, turn off audio enhancements, then start again.",
       };
     case "AbortError":
       return {

@@ -1,4 +1,6 @@
 import type { HotkeyAction } from "./hotkeys";
+import type { LicenseStatus } from "./license";
+import type { SyncStatus } from "./sync";
 
 export type KeyName = "deepgram" | "groq";
 
@@ -67,6 +69,8 @@ export type SettingsView = PublicSettings & {
   version: string;
   listener: ListenerStatus;
   answer: AnswerStatus;
+  license: LicenseStatus;
+  sync: SyncStatus;
 };
 
 export type Api = {
@@ -79,6 +83,11 @@ export type Api = {
   answerNow(): Promise<AnswerStatus>;
   previewAnswer(): Promise<AnswerStatus>;
   practiceAnswer(question: string): Promise<AnswerStatus>;
+  activateLicense(token: string): Promise<LicenseStatus>;
+  chooseSyncFolder(): Promise<string | null>;
+  enableSync(folder: string, passphrase: string): Promise<SyncStatus>;
+  disableSync(): Promise<SyncStatus>;
+  syncNow(): Promise<SyncStatus>;
   testAudio(): Promise<AudioTestResult>;
   captureReady(): void;
   captureStarted(sampleRate: number): void;
@@ -92,6 +101,8 @@ export type Api = {
   onListenerStatus(callback: (status: ListenerStatus) => void): () => void;
   onAnswerStatus(callback: (status: AnswerStatus) => void): () => void;
   onHotkeys(callback: (hotkeys: HotkeyStatus[]) => void): () => void;
+  onSyncStatus(callback: (status: SyncStatus) => void): () => void;
+  onSettingsChanged(callback: (view: SettingsView) => void): () => void;
 };
 
 declare global {

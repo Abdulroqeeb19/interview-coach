@@ -1,8 +1,9 @@
 # Interview Coach
 
-Windows desktop overlay that listens to a video call, shows a live transcript, and streams three
-grounded answer bullets when the interviewer asks a question. System audio is streamed to Deepgram
-while listening; the panel is excluded from screen shares.
+Desktop overlay that listens to a video call, shows a live transcript, and streams three grounded
+answer bullets when the interviewer asks a question. System audio is streamed to Deepgram while
+listening; the panel is excluded from screen shares. Windows is the tested target; macOS code and
+build config are included but still need a real Mac run before they can be called supported.
 
 ## Run
 
@@ -12,7 +13,46 @@ npm run dev
 ```
 
 Open Settings from the tray, paste a Deepgram key and a Groq key, fill in **Your background**, then
-press the listen hotkey or use **Start listening** in Settings.
+press the listen hotkey or use **Start listening** in Settings. A new install starts a 14-day trial.
+
+## License and trial
+
+- The app starts with a 14-day trial from first launch. Listening, answers and practice need an
+  active trial or a license.
+- Licenses are Ed25519-signed keys checked on the machine; no account or server is involved. Paste
+  one under **License** in Settings.
+- The public key ships in the app. The private key is not in this repository: generate it once with
+  `node scripts/make-license-key.cjs <path>` and back it up, then issue keys with
+  `node scripts/issue-license.cjs <email> [days|lifetime] [private-key-path]`.
+- Rotating the keypair needs a new app build. Losing the private key means you cannot issue keys for
+  the shipped build.
+- Clock changes can extend a trial; there is no server to check against.
+
+## Sync
+
+**Sync** in Settings writes an encrypted `interview-coach-sync.json` into a folder you choose inside
+OneDrive, Dropbox or iCloud Drive. Another device pointed at the same folder and passphrase picks it
+up within five seconds.
+
+- Only **Your background**, click-through and hotkeys are copied. API keys never are.
+- The file is AES-256-GCM encrypted with a scrypt-derived key from your passphrase. The passphrase is
+  stored encrypted on each PC by the system credential store, so you do not retype it.
+- If both devices changed since the last sync, the remote copy wins and this device's previous
+  settings are written next to it as `interview-coach-sync.conflict-<time>-<device>.json`. Nothing is
+  overwritten silently.
+- There is no passphrase recovery. If you lose it, delete the sync file and turn sync on again.
+
+## macOS
+
+- Capture uses Chromium's macOS system-audio loopback flags plus the system screen picker, and needs
+  macOS 13.2 or newer. The first start triggers the Screen & System Audio Recording permission.
+- API keys and the background use Keychain through `safeStorage` instead of DPAPI.
+- Build on macOS: `npm run package:mac` produces an unsigned DMG/ZIP for local testing. For
+  distribution, sign with a Developer ID and run `npm run package:mac:release` with
+  `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` set so electron-builder notarizes it.
+- Capture, permissions, Keychain and notarization have not been verified on real Mac hardware in this
+  repository yet.
+
 
 ## Listening
 
@@ -67,11 +107,13 @@ Settings marks it and you can pick a different one.
 npm run typecheck
 npm test
 npm run check:keys
+npm run check:sync
 npm run build
 npm run package
 ```
 
-Installer and portable exe land in `release/`. The build is unsigned, so SmartScreen will warn.
+Installer and portable exe land in `release/`. The Windows build is unsigned, so SmartScreen will
+warn. macOS artifacts must be built on macOS (`npm run package:mac`).
 
 ## Troubleshooting
 
@@ -87,6 +129,12 @@ Installer and portable exe land in `release/`. The build is unsigned, so SmartSc
   few seconds and press Answer now. Listening keeps running.
 - **Answers ignore your experience** — add concrete roles, projects and numbers to **Your
   background**; an empty background makes the model answer with a generic framework.
+- **"The trial has ended"** — paste a license key under **License**. The key is checked offline, so a
+  wrong clock or an expired key shows the same message.
+- **"The sync file could not be decrypted"** — the passphrase differs from the one used to create the
+  file. Use the original passphrase, or delete `interview-coach-sync.json` and turn sync on again.
+- **Sync stays on "Error"** — check the cloud folder still exists and the drive is signed in. Sync
+  retries every five seconds and never deletes the folder copy.
 - npm 11 may skip Electron's install script. If `node_modules\electron\dist\electron.exe` is missing:
   `$env:ELECTRON_MIRROR='https://npmmirror.com/mirrors/electron/'; node node_modules/electron/install.js`
 - Packaging downloads NSIS tooling from GitHub. If it stalls:
@@ -96,9 +144,13 @@ Installer and portable exe land in `release/`. The build is unsigned, so SmartSc
 
 - Overlay uses `setContentProtection` (Windows `WDA_EXCLUDEFROMCAPTURE`), so it is absent from
   screen shares. It is not hidden from a camera pointed at the screen.
-- API keys and **Your background** are encrypted with Windows DPAPI in
-  `%APPDATA%\interview-coach\settings.json`. Background saved by an older build is re-encrypted on
-  the next launch. The background is sent to Groq only when an answer is generated.
+- API keys and **Your background** are encrypted with the system credential store (DPAPI on Windows,
+  Keychain on macOS) in `%APPDATA%\interview-coach\settings.json` (`~/Library/Application
+  Support/interview-coach` on macOS). Background saved by an older build is re-encrypted on the next
+  launch. The background is sent to Groq only when an answer is generated. With sync on, it is also
+  written to the chosen folder encrypted with your sync passphrase.
+- macOS: the menu bar icon is a template image; hotkey defaults are the same `Ctrl+Shift+…` keys and
+  can be rebound in Settings.
 - Check your employer's and the interviewer's rules before using live assistance.
 - Icons: `scripts/make-icons.ps1` regenerates `resources/icon.png`, `tray-light.png` and
   `tray-dark.png`.

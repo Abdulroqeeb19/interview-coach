@@ -2,6 +2,7 @@ import type { BrowserWindow } from "electron";
 import { openDeepgram, type DeepgramSession } from "./deepgram";
 import { keyFor } from "./store";
 import { generateAnswer, resetAnswer } from "./answers";
+import { isEntitled } from "./license";
 import { gapLimit, isReconnectable, pushGap, reconnectDelay } from "../shared/reconnect";
 import { looksLikeQuestion } from "../shared/questions";
 import type { AnswerStatus, AudioTestResult, ErrorInfo, ListenerStatus } from "../shared/types";
@@ -199,6 +200,17 @@ export async function refreshAnswerAvailability(): Promise<void> {
 export async function startListening(hostWindow: BrowserWindow | null): Promise<ListenerStatus> {
   if (status.state === "starting" || status.state === "listening") return status;
   if (test) return status;
+  if (!isEntitled()) {
+    return push({
+      ...idle(),
+      state: "error",
+      error: {
+        code: "license-required",
+        message: "The trial has ended.",
+        hint: "Open Settings and enter a license key to keep listening.",
+      },
+    });
+  }
 
   host = hostWindow;
   resetReconnect();

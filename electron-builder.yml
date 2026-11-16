@@ -23,3 +23,19 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: Interview Coach
+mac:
+  icon: resources/icon.png
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+    - target: zip
+      arch: [x64, arm64]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+  # Release runs pass -c.mac.notarize=true once Developer ID credentials are in the environment.
+  notarize: false
+  extendInfo:
+    NSScreenCaptureUsageDescription: Interview Coach records system audio so it can transcribe the interviewer. No screen video is recorded.

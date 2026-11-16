@@ -13,7 +13,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:keys": "tsc src/main/store.ts --outDir .tmp --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --types node && electron scripts/key-store-check.cjs",
-    "package": "electron-vite build && electron-builder --win --publish never"
+    "check:sync": "tsc src/main/sync.ts --outDir .tmp --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --types node && electron scripts/sync-check.cjs",
+    "package": "electron-vite build && electron-builder --win --publish never",
+    "package:mac": "electron-vite build && electron-builder --mac --publish never",
+    "package:mac:release": "electron-vite build && electron-builder --mac --publish never -c.mac.notarize=true"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

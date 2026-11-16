@@ -1,4 +1,5 @@
 import type { AnswerStatus, ErrorInfo } from "../shared/types";
+import { isEntitled } from "./license";
 import { keyFor, profileText } from "./store";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -125,6 +126,16 @@ export async function generateAnswer(question: string, context: string): Promise
 
   const key = await keyFor("groq");
   if (id !== requestId) return status;
+  if (!isEntitled()) {
+    return setError(
+      {
+        code: "license-required",
+        message: "The trial has ended.",
+        hint: "Open Settings and enter a license key to get answer bullets.",
+      },
+      asked,
+    );
+  }
   if (!key) {
     return setError(
       {
