@@ -3,7 +3,17 @@ const { app } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { initSettings, applyPatch, keyFor, publicSettings, hotkeyConfig, ensureProfileEncrypted } = require("../.tmp/main/store.js");
+const {
+  initSettings,
+  applyPatch,
+  keyFor,
+  publicSettings,
+  hotkeyConfig,
+  savePracticeSession,
+  practiceHistory,
+  deletePracticeSession,
+  clearPracticeHistory,
+} = require("../.tmp/main/store.js");
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -67,17 +77,49 @@ app
     const cappedProfile = JSON.parse(fs.readFileSync(file, "utf8")).profile;
     assert(cappedProfile.length > 0 && !cappedProfile.includes("xxxx"), "capped profile written in plaintext");
 
+    const cvMarker = "CV marker: staff engineer at Acme, 2019 to 2024.";
+    await applyPatch({ cv: cvMarker });
+    assert((await publicSettings()).cv === cvMarker, "CV did not round-trip");
+    assert(!fs.readFileSync(file, "utf8").includes("Acme"), "CV written in plaintext");
+    await applyPatch({ cv: "z".repeat(6_500) });
+    assert((await publicSettings()).cv.length === 6_000, "CV was not capped");
+    const cappedCv = JSON.parse(fs.readFileSync(file, "utf8")).cv;
+    assert(cappedCv.length > 0 && !cappedCv.includes("zzzz"), "capped CV written in plaintext");
+
     const legacy = "Legacy plaintext background from an older build.";
     const legacyState = JSON.parse(fs.readFileSync(file, "utf8"));
     legacyState.profile = legacy;
     fs.writeFileSync(file, JSON.stringify(legacyState, null, 2));
     initSettings(file);
-    assert((await publicSettings()).profile === legacy, "legacy profile did not load");
-    await ensureProfileEncrypted();
-    assert((await publicSettings()).profile === legacy, "migration changed the profile");
-    assert(!fs.readFileSync(file, "utf8").includes(legacy), "legacy profile stayed in plaintext");
+    assert((await publicSettings()).profile === "", "plaintext profile was not discarded");
+    assert(!fs.readFileSync(file, "utf8").includes(legacy), "plaintext profile stayed on disk");
+
+    const answerText = "A unique practice answer marker 12345.";
+    for (let index = 0; index < 55; index += 1) {
+      await savePracticeSession({
+        id: `s${index}`,
+        question: "Tell me about yourself.",
+        answer: `${answerText} ${index}`,
+        feedback: {
+          scores: { clarity: 4, structure: 4, evidence: 3, brevity: 5 },
+          improvement: "Add one number to the result.",
+        },
+        createdAt: 1_700_000_000_000 + index,
+      });
+    }
+    assert((await practiceHistory()).length === 50, "practice history was not capped");
+    assert((await practiceHistory())[0].id === "s54", "practice history is not newest first");
+    const rawHistory = fs.readFileSync(file, "utf8");
+    assert(!rawHistory.includes(answerText), "practice answer written in plaintext");
+    assert(!rawHistory.includes("Add one number"), "practice feedback written in plaintext");
     initSettings(file);
-    assert((await publicSettings()).profile === legacy, "migrated profile did not decrypt after reload");
+    assert((await practiceHistory()).length === 50, "practice history did not survive reload");
+    assert((await practiceHistory())[0].answer.includes("54"), "reloaded history lost the newest session");
+    const afterDelete = await deletePracticeSession("s54");
+    assert(afterDelete.length === 49 && afterDelete[0].id === "s53", "practice session delete failed");
+    await clearPracticeHistory();
+    assert((await practiceHistory()).length === 0, "practice history was not cleared");
+    assert(!JSON.parse(fs.readFileSync(file, "utf8")).practice, "cleared history stayed on disk");
 
     fs.rmSync(dir, { recursive: true, force: true });
     console.log("key-store check passed");

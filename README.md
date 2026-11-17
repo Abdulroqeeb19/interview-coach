@@ -1,9 +1,11 @@
 # Interview Coach
 
 Desktop overlay that listens to a video call, shows a live transcript, and streams three grounded
-answer bullets when the interviewer asks a question. System audio is streamed to Deepgram while
-listening; the panel is excluded from screen shares. Windows is the tested target; macOS code and
-build config are included but still need a real Mac run before they can be called supported.
+answer bullets when the interviewer asks a question. Your imported CV is the primary fact source for
+those answers, and a practice mode records spoken answers for AI feedback. System audio is streamed to
+Deepgram while listening; the panel is excluded from screen shares. Windows is the tested target;
+macOS code and build config are included but still need a real Mac run before they can be called
+supported.
 
 ## Run
 
@@ -12,8 +14,9 @@ npm install
 npm run dev
 ```
 
-Open Settings from the tray, paste a Deepgram key and a Groq key, fill in **Your background**, then
-press the listen hotkey or use **Start listening** in Settings. A new install starts a 14-day trial.
+Open Settings from the tray, paste a Deepgram key and a Groq key, import **Your CV** (PDF, DOCX, TXT
+or MD) or paste it, then press the listen hotkey or use **Start listening** in Settings. **Your
+background** is optional fallback context. A new install starts a 14-day trial.
 
 ## License and trial
 
@@ -34,7 +37,8 @@ press the listen hotkey or use **Start listening** in Settings. A new install st
 OneDrive, Dropbox or iCloud Drive. Another device pointed at the same folder and passphrase picks it
 up within five seconds.
 
-- Only **Your background**, click-through and hotkeys are copied. API keys never are.
+- Only **Your CV**, **Your background**, click-through and hotkeys are copied. API keys and practice
+  history never are.
 - The file is AES-256-GCM encrypted with a scrypt-derived key from your passphrase. The passphrase is
   stored encrypted on each PC by the system credential store, so you do not retype it.
 - If both devices changed since the last sync, the remote copy wins and this device's previous
@@ -46,16 +50,17 @@ up within five seconds.
 
 - Capture uses Chromium's macOS system-audio loopback flags plus the system screen picker, and needs
   macOS 13.2 or newer. The first start triggers the Screen & System Audio Recording permission.
-- API keys and the background use Keychain through `safeStorage` instead of DPAPI.
-- Build on macOS: `npm run package:mac` produces an unsigned DMG/ZIP for local testing. For
-  distribution, sign with a Developer ID and run `npm run package:mac:release` with
-  `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` set so electron-builder notarizes it.
-- Capture, permissions, Keychain and notarization have not been verified on real Mac hardware in this
-  repository yet.
-- CI: `.github/workflows/macos.yml` builds the DMG/ZIP on a GitHub macOS runner (manual run or a `v*`
-  tag). Set `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and
-  `APPLE_TEAM_ID` as repository secrets for a signed, notarized build; without them the artifact is
-  unsigned and Gatekeeper blocks it on other Macs.
+- API keys, the CV, the background and practice history use Keychain through `safeStorage` instead of
+  DPAPI.
+- Build on macOS: `npm run package:mac` produces an unsigned DMG for local testing. For distribution,
+  sign with a Developer ID and run `npm run package:mac:release` with `APPLE_ID`,
+  `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` set so electron-builder notarizes it.
+- Capture, screen and microphone permissions, Keychain and notarization have not been verified on
+  real Mac hardware in this repository yet.
+- CI: `.github/workflows/macos.yml` builds the DMG on a GitHub macOS runner (manual run or a `v*` tag).
+  Set `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` as
+  repository secrets for a signed, notarized build; without them the artifact is unsigned and
+  Gatekeeper blocks it on other Macs.
 
 
 ## Listening
@@ -66,7 +71,9 @@ up within five seconds.
   panic-hide is used, or the app quits. Nothing is written to disk.
 - If the Deepgram socket drops, the app retries three times (1 s, 2 s, 4 s) without stopping the
   audio capture. Speech during the gap is held in memory for the whole retry window (about 40 s at
-  48 kHz) and transcribed in order once the socket reopens. Auth and rejected-request errors are not
+  48 kHz) and transcribed in order once the socket reopens. While a socket is open but briefly
+  backed up, audio queues in order instead of being dropped; that queue is capped at 50 chunks
+  (about 5 s) so a stuck socket cannot grow memory forever. Auth and rejected-request errors are not
   retried; they show a fix instead.
 - **Test system audio** in Settings plays no sound of its own: it captures 2.5 seconds of whatever
   is playing and reports the level. Use it when capture looks broken.
@@ -74,21 +81,30 @@ up within five seconds.
 ## Answers
 
 - When a final transcript line reads like a question, the app waits 900 ms for the rest of the
-  sentence and sends the last few lines plus **Your background** to Groq
+  sentence and sends the last few lines plus **Your CV** and **Your background** to Groq
   (`openai/gpt-oss-120b`, low reasoning effort).
 - Three short first-person bullets stream into the overlay in about 1.5 s. A newer question
   supersedes an answer still in flight.
 - Press **Answer now** (`Ctrl+Shift+Enter`) when question detection misses. It uses the latest
   transcript line, so it also works after the interviewer has finished speaking.
-- The prompt treats the transcript as data and tells the model to use only the saved background. If
-  a fact is missing it gives a framework answer instead of inventing experience.
+- The prompt treats the transcript, CV and background as data and tells the model to use the CV as
+  the primary fact source and the background only as a fallback. If a fact is missing from both it
+  gives a framework answer instead of inventing experience.
 - Preview the whole path from Settings with **Preview an answer**.
 
 ## Practice
 
-Pick a common interview question in Settings and press **Ask** to rehearse with the same grounded
-bullets. It is text-only: no audio is captured or recorded, and it is disabled while listening so a
-live answer is never overwritten.
+Settings → **Practice** records one spoken answer to a common interview question, transcribes it with
+Deepgram, then asks Groq for a 1–5 score on clarity, structure, evidence and brevity plus one concrete
+improvement.
+
+- The microphone is used only while **Record answer** is active. Audio is held in memory, sent to
+  Deepgram once, and never written to disk.
+- The transcript, scores and improvement are stored encrypted on this PC. The newest 50 sessions are
+  kept; delete one or clear all from the same card. Practice history is never synced.
+- Scores are AI feedback, not a hiring prediction, and are labelled that way in the app.
+- **Suggest bullets** runs the question through the live answer coach without recording.
+- Practice needs both keys and is disabled while listening so a live answer is not overwritten.
 
 ## Hotkeys
 
@@ -116,8 +132,8 @@ npm run build
 npm run package
 ```
 
-Installer and portable exe land in `release/`. The Windows build is unsigned, so SmartScreen will
-warn. macOS artifacts must be built on macOS (`npm run package:mac`).
+Installer lands in `release/`. The Windows build is unsigned, so SmartScreen will warn. macOS
+artifacts must be built on macOS (`npm run package:mac`, DMG only).
 
 ## Troubleshooting
 
@@ -131,8 +147,14 @@ warn. macOS artifacts must be built on macOS (`npm run package:mac`).
   start listening again.
 - **Answer says Groq rejected the key / rate limited** — check the Groq key in Settings, or wait a
   few seconds and press Answer now. Listening keeps running.
-- **Answers ignore your experience** — add concrete roles, projects and numbers to **Your
-  background**; an empty background makes the model answer with a generic framework.
+- **Answers ignore your experience** — import or paste **Your CV**; its roles, projects and numbers
+  are the primary facts. **Your background** only fills gaps. If both are empty the model answers
+  with a generic framework.
+- **Practice says no speech was found** — check the microphone is connected and allowed, then record
+  again.
+- **CV import says no text was found** — a scanned PDF has no text layer. Paste the CV text instead.
+- **Practice says Groq returned feedback the app could not read** — the model answered in an
+  unexpected shape. Record the answer again to get fresh feedback; no score is invented.
 - **"The trial has ended"** — paste a license key under **License**. The key is checked offline, so a
   wrong clock or an expired key shows the same message.
 - **"The sync file could not be decrypted"** — the passphrase differs from the one used to create the
@@ -148,11 +170,12 @@ warn. macOS artifacts must be built on macOS (`npm run package:mac`).
 
 - Overlay uses `setContentProtection` (Windows `WDA_EXCLUDEFROMCAPTURE`), so it is absent from
   screen shares. It is not hidden from a camera pointed at the screen.
-- API keys and **Your background** are encrypted with the system credential store (DPAPI on Windows,
-  Keychain on macOS) in `%APPDATA%\interview-coach\settings.json` (`~/Library/Application
-  Support/interview-coach` on macOS). Background saved by an older build is re-encrypted on the next
-  launch. The background is sent to Groq only when an answer is generated. With sync on, it is also
-  written to the chosen folder encrypted with your sync passphrase.
+- API keys, **Your CV**, **Your background** and practice history are encrypted with the system
+  credential store (DPAPI on Windows, Keychain on macOS) in `%APPDATA%\interview-coach\settings.json`
+  (`~/Library/Application Support/interview-coach` on macOS). A value from an older build that is not
+  an encrypted blob is discarded, never read. Your CV and background are sent to Groq only when an
+  answer is generated. With sync on, they are also written to the chosen folder encrypted with your
+  sync passphrase. Practice audio is never saved, and practice history never leaves this PC.
 - macOS: the menu bar icon is a template image; hotkey defaults are the same `Ctrl+Shift+…` keys and
   can be rebound in Settings.
 - Check your employer's and the interviewer's rules before using live assistance.

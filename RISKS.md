@@ -12,7 +12,7 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 2 | Loopback opens but is silent (muted, wrong device) | Silent transcript, user blames the app | Mitigated | The audio test measures RMS over 2.5 s and reports `dBFS`; below -55 dBFS it says no audio was detected. Verified with a 440 Hz tone at -21.8 dBFS. |
 | 3 | Deepgram key missing or rejected | Listening starts then dies | Fixed | Preflight check before capture; 401/403 becomes "key was rejected" in Settings and the overlay. |
 | 4 | Network drop or Deepgram outage mid-interview | Transcript stops | Fixed | Three bounded retries (1 s, 2 s, 4 s), only for network/close/timeout/5xx/429; auth and 4xx fail fast. Capture stays alive and the overlay shows "Reconnecting…". Verified by dropping a live socket and resuming speech after reconnect. |
-| 5 | Audio before the WebSocket opens is lost | First words missing | Mitigated | Up to 50 chunks (~5 s) are queued; backlog is dropped rather than growing without bound. |
+| 5 | Audio before the WebSocket opens is lost | First words missing | Mitigated | Up to 50 chunks (~5 s) wait in one bounded queue for a socket that is opening or briefly backed up. When the socket recovers, the queue drains in order before new audio. At the cap the oldest chunk is dropped, so memory stays bounded. |
 | 6 | Deepgram cost surprises the user | Bill | Mitigated | Listening is manual; the overlay and Settings show elapsed time and estimated USD at $0.0077/min. |
 | 7 | Audio or transcript written to disk | Privacy leak | Fixed | Chunks exist only in memory and IPC. Transcript is memory-only, cleared on a new session, panic-hide, or quit. |
 | 8 | AudioContext blocked by autoplay policy | Capture starts but no frames flow | Fixed | `autoplay-policy=no-user-gesture-required` plus an explicit `context.resume()`. |
@@ -40,7 +40,7 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 20 | Renderer sends malformed audio/IPC | Crash or memory growth | Fixed | IPC sender must be the overlay; sample rate, error shape, chunk type and 1 MB cap are validated. |
 | 21 | Panic hide leaves transcript in memory | Someone else sees it | Fixed | Panic hide stops listening and clears the transcript immediately. |
 | 22 | Employer or call policy forbids assistance | Disciplinary risk | Accepted | Cannot be solved in code. README tells the user to check the rules before use. |
-| 23 | Model hallucination in generated answers | Wrong advice in a live call | Mitigated | The prompt uses only **Your background** for facts and falls back to a truthful framework when a fact is missing. Answers carry an `AI` label. No code can guarantee a model never invents; the candidate is told to add defensible numbers. |
+| 23 | Model hallucination in generated answers | Wrong advice in a live call | Mitigated | The prompt uses the CV as the primary fact source and the background only as fallback, and falls back to a truthful framework when a fact is missing from both. Answers carry an `AI` label. No code can guarantee a model never invents; the candidate is told to add defensible numbers. |
 
 ## Build and distribution
 
@@ -57,7 +57,7 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 |---|---|---|---|---|
 | 28 | Interviewer speech tries to inject instructions into the prompt | Model follows attacker text | Mitigated | Transcript and background are delimited with `<<<`/`>>>`, the system prompt says the transcript is data, and embedded `>>>` is escaped. A model can still be swayed; answers are labelled AI. |
 | 29 | Groq outage, rate limit or bad key | No bullets during a call | Mitigated | Errors are classified (`groq-key`, `groq-rate`, `groq-network`, `groq-timeout`) with a retry hint. Deepgram listening is independent and keeps running. |
-| 30 | Background profile is personal data | Privacy leak | Fixed | Encrypted with Windows DPAPI like the keys; older plaintext profiles are migrated on launch. `npm run check:keys` proves the file has no plaintext, the value round-trips, and the cap holds. It is sent to Groq only when an answer is generated. |
+| 30 | Background profile is personal data | Privacy leak | Fixed | Encrypted with the system credential store like the keys; a legacy plaintext value is discarded, never read. `npm run check:keys` proves the file has no plaintext, the value round-trips, and the cap holds. It is sent to Groq only when an answer is generated. |
 | 31 | Audio lost during a reconnect gap | Missing words | Fixed | Capture stays alive and audio is held in memory for the full retry window, then flushed in order when the socket reopens. The limit is sized from the sample rate and the worst case (three retries plus three 10 s open timeouts, about 40 s), so no audio is dropped while a retry can still succeed. If the session gives up, capture stops. |
 | 32 | Answer latency exceeds interviewer patience | Awkward pause | Mitigated | Low reasoning effort, ~1.5 s first-token-to-finish measured. Answer now is available for a manual retry. |
 | 33 | Question detector false positive or negative | Answer at the wrong time, or no answer | Mitigated | Detector accepts question marks and common openers; `Ctrl+Shift+Enter` covers misses. Auto-answer waits 900 ms so split questions join. |
@@ -70,7 +70,7 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 35 | macOS system-audio loopback is version- and permission-gated | Silent capture or no audio on a Mac | Mitigated, needs hardware test | Loopback Chromium flags plus the system picker are enabled on macOS only. Capture hints point at System Settings > Privacy & Security > Screen & System Audio Recording. Requires macOS 13.2+. Not verified on a real Mac here. |
 | 36 | A denied screen/audio permission looks like a broken app | User cannot recover | Mitigated | `NotAllowedError`/`SecurityError` maps to a macOS-specific permission hint; the audio test and Start button surface it. The permission itself must be changed in System Settings. |
 | 37 | `safeStorage` async availability lies on an unsigned macOS bundle | Keys cannot be stored or read | Fixed | macOS uses the sync Keychain API (`isEncryptionAvailable`/`encryptString`); Windows keeps async DPAPI. An unavailable store raises a clear message instead of writing plaintext. |
-| 38 | macOS build is unsigned or not notarized | Gatekeeper blocks distribution | Open | electron-builder mac targets, hardened runtime and entitlements are configured. Signing and notarization need the user's Developer ID and must run on macOS (`npm run package:mac:release`). |
+| 38 | macOS build is unsigned or not notarized | Gatekeeper blocks distribution | Open | electron-builder builds a DMG for x64 and arm64 with hardened runtime and entitlements; `.github/workflows/macos.yml` builds it on a macOS runner. Signing and notarization need the user's Developer ID and run only when the Apple secrets are present. |
 
 ## Licensing
 
@@ -85,16 +85,37 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 
 | # | Risk | Impact | Status | What was done |
 |---|---|---|---|---|
-| 43 | Cloud copy leaks personal background | Privacy breach | Mitigated | Sync is opt-in, AES-256-GCM with a scrypt-derived key, and only profile/preferences are written. API keys are never included. The passphrase is stored encrypted locally and is not in the file. |
+| 43 | Cloud copy leaks the CV or personal background | Privacy breach | Mitigated | Sync is opt-in, AES-256-GCM with a scrypt-derived key, and only the CV, background and preferences are written. API keys and practice history are never included. The passphrase is stored encrypted locally and is not in the file. |
 | 44 | Bad merge destroys edits | Lost work | Fixed | When both sides changed, the remote copy is applied and the local copy is written as a conflict file. A wrong passphrase or damaged file stops the sync instead of overwriting it. `npm run check:sync` covers both paths. |
 | 45 | Lost sync passphrase | Cannot read the folder copy | Accepted | No recovery by design. The local settings still work; README says to delete the sync file and start again. |
 | 46 | Cloud client writes a partial file | Sync error or corruption | Mitigated | The app writes a temp file and renames it. A partial read fails authentication and is retried on the next poll; the file is not replaced. |
 | 47 | Newer sync format read by an older app | Sync stops | Accepted | The envelope has a version and an unknown version is rejected with an error rather than guessed. |
 
+## Practice
+
+| # | Risk | Impact | Status | What was done |
+|---|---|---|---|---|
+| 48 | Microphone permission denied or no device | Cannot record | Mitigated | `NotAllowedError`/`SecurityError` maps to a system privacy hint and `NotFoundError` to "no microphone". The attempt is cancelled and no partial session is saved. |
+| 49 | Practice audio written to disk or synced | Privacy leak | Fixed | The renderer keeps chunks in memory and sends one blob to main; main sends it once to Deepgram and drops it. Only transcript, scores and improvement are stored, encrypted, local-only. `npm run check:keys` proves no plaintext and covers reload, delete and clear. |
+| 50 | Practice history grows without bound or holds junk | Disk growth, confusing UI | Fixed | Newest 50 sessions only; the sanitizer drops malformed entries and caps each transcript. Delete-one and clear-all are in Settings. |
+| 51 | AI scores read as a hiring prediction | Misleading feedback | Accepted | The UI labels scores "AI feedback, not a hiring prediction". Malformed Groq JSON returns an honest error; no score is invented. |
+| 52 | Practice speech leaves the machine | PII exposure | Accepted | Audio goes to Deepgram once; question and transcript go to Groq for feedback. Both are required for the feature and disclosed in the Privacy section. |
+
+## CV grounding
+
+| # | Risk | Impact | Status | What was done |
+|---|---|---|---|---|
+| 53 | CV is personal data | Privacy leak | Mitigated | Encrypted at rest with the system credential store, capped at 6,000 characters, sent to Groq only when an answer is generated, and included in sync only encrypted with the sync passphrase. |
+| 54 | Scanned PDF or broken file yields no text | Import looks broken | Mitigated | PDF/DOCX/TXT/MD extraction with a 10 MB cap; empty text returns "No text was found in that file. Scanned PDFs need OCR; paste the text instead." Packaged smoke tests covered PDF, DOCX, TXT and the 6,000-character cap. |
+| 55 | PDF/DOCX parser missing from the packaged app | Import crashes in the installer | Fixed | `pdfjs-dist` and `mammoth` are runtime dependencies; the dynamic import loads the legacy PDF build from the asar. PDF and DOCX imports were run in the packaged Windows app. |
+| 56 | CV text injects instructions into the answer prompt | Model follows attacker text | Mitigated | CV, background and transcript are delimited with `<<<`/`>>>`, embedded `>>>` is escaped, and the system prompt calls them untrusted data. A model can still be swayed; answers stay labelled AI. |
+| 57 | macOS microphone permission prompt is hidden or denied | Practice cannot record on a Mac | Mitigated, needs hardware test | `NSMicrophoneUsageDescription` ships in the bundle and renderer errors map to a System Settings hint. Not verified on real Mac hardware. |
+
 ## Still open
 
-- macOS capture, permissions, Keychain and notarization need a real Mac run before macOS is called
-  supported.
+- macOS capture, permissions, microphone (TCC), Keychain and notarization need a real Mac run before
+  macOS is called supported.
+- Practice scores are one model's opinion; there is no calibration against human interviewers.
 - Payment collection, refunds, tax and receipts are manual. The app only verifies signed keys.
 - Licenses are not bound to a device or revocable offline. Revocation needs a server.
 

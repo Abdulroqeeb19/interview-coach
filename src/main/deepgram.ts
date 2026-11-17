@@ -18,8 +18,29 @@ export type DeepgramSession = {
 
 const OPEN_TIMEOUT_MS = 10_000;
 const KEEPALIVE_MS = 8_000;
-const MAX_BUFFERED_BYTES = 1_000_000;
-const MAX_QUEUED_CHUNKS = 50;
+export const MAX_BUFFERED_BYTES = 1_000_000;
+export const MAX_QUEUED_CHUNKS = 50;
+
+/**
+ * Sends a chunk, holding it in the bounded queue when the socket cannot take
+ * more yet. Backpressure never drops audio while a send can still succeed; the
+ * queue drains in order as soon as `bufferedAmount` recovers.
+ */
+export function routeChunk(
+  chunk: Buffer,
+  state: { closed: boolean; open: boolean; bufferedAmount: number },
+  queue: Buffer[],
+  send: (chunk: Buffer) => void,
+): void {
+  if (state.closed) return;
+  if (state.open && state.bufferedAmount < MAX_BUFFERED_BYTES) {
+    for (const queued of queue.splice(0)) send(queued);
+    send(chunk);
+    return;
+  }
+  if (queue.length >= MAX_QUEUED_CHUNKS) queue.shift();
+  queue.push(chunk);
+}
 
 export function openDeepgram(
   key: string,
@@ -153,14 +174,18 @@ export function openDeepgram(
 
   return {
     send(chunk) {
-      if (closed) return;
-      if (ws.readyState === WebSocket.OPEN) {
-        if (ws.bufferedAmount < MAX_BUFFERED_BYTES) ws.send(chunk);
-        return;
-      }
-      // Audio that arrives before the socket opens is kept briefly so the first words survive.
-      if (queue.length >= MAX_QUEUED_CHUNKS) queue.shift();
-      queue.push(chunk);
+      // Pre-open audio and a backed-up socket share one bounded queue, so the
+      // first words survive and a slow socket never silently eats a chunk.
+      routeChunk(
+        chunk,
+        {
+          closed,
+          open: ws.readyState === WebSocket.OPEN,
+          bufferedAmount: ws.bufferedAmount,
+        },
+        queue,
+        (next) => ws.send(next),
+      );
     },
     close() {
       if (closed) return;

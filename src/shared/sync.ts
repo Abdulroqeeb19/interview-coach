@@ -8,6 +8,7 @@ export type SyncPayload = {
   updatedAt: number;
   device: string;
   profile: string;
+  cv: string;
   clickThrough: boolean;
   hotkeys: Partial<Record<HotkeyAction, string>>;
 };

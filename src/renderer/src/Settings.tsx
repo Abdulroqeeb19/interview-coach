@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { AudioTestResult, SettingsPatch, SettingsView } from "../../shared/types";
+import type {
+  AudioTestResult,
+  PracticeSession,
+  SettingsPatch,
+  SettingsView,
+} from "../../shared/types";
 import type { HotkeyAction } from "../../shared/hotkeys";
-import { PRACTICE_QUESTIONS } from "../../shared/practice";
+import { MAX_CV_CHARS } from "../../shared/cv";
+import { averageScore, PRACTICE_QUESTIONS } from "../../shared/practice";
 import { answerLines, deepgramCost, formatCost, formatElapsed } from "../../shared/format";
 
 function describe(error: unknown): string {
@@ -12,6 +18,19 @@ function describe(error: unknown): string {
 
 function prettyAccelerator(accelerator: string): string {
   return accelerator.replace("Control", "Ctrl");
+}
+
+const SCORE_LABELS = ["clarity", "structure", "evidence", "brevity"] as const;
+
+function describeMicError(error: unknown): string {
+  const name = error instanceof DOMException ? error.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") {
+    return "Microphone access was blocked. Allow the mic for Interview Coach in your system privacy settings, then record again.";
+  }
+  if (name === "NotFoundError") {
+    return "No microphone was found. Connect one, then record again.";
+  }
+  return describe(error);
 }
 
 export function Settings() {
@@ -24,6 +43,8 @@ export function Settings() {
   const [testResult, setTestResult] = useState<AudioTestResult | null>(null);
   const [hotkeyDraft, setHotkeyDraft] = useState<Record<HotkeyAction, string> | null>(null);
   const [profileDraft, setProfileDraft] = useState<string | null>(null);
+  const [cvDraft, setCvDraft] = useState<string | null>(null);
+  const [cvBusy, setCvBusy] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [practiceQuestion, setPracticeQuestion] = useState<string>(PRACTICE_QUESTIONS[0]);
   const [licenseDraft, setLicenseDraft] = useState("");
@@ -31,6 +52,12 @@ export function Settings() {
   const [syncPassphrase, setSyncPassphrase] = useState("");
   const [syncBusy, setSyncBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [practiceHistory, setPracticeHistory] = useState<PracticeSession[]>([]);
+  const [practiceBusy, setPracticeBusy] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const discardRef = useRef(false);
 
   const hotkeySignature = view?.hotkeys.map((hotkey) => `${hotkey.action}:${hotkey.accelerator}`).join("|") ?? "";
 
@@ -42,6 +69,7 @@ export function Settings() {
         if (!cancelled) {
           setView(next);
           setProfileDraft(next.profile);
+          setCvDraft(next.cv);
         }
       })
       .catch((error: unknown) => {
@@ -63,7 +91,19 @@ export function Settings() {
     const offSettings = window.api.onSettingsChanged((next) => {
       setView(next);
       setProfileDraft(next.profile);
+      setCvDraft(next.cv);
     });
+    const offPractice = window.api.onPracticeStatus((practice) => {
+      setView((current) => (current ? { ...current, practice } : current));
+      if (practice.state === "done") void refreshPracticeHistory();
+    });
+
+    window.api
+      .practiceHistory()
+      .then((history) => {
+        if (!cancelled) setPracticeHistory(history);
+      })
+      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -72,6 +112,8 @@ export function Settings() {
       offHotkeys();
       offSync();
       offSettings();
+      offPractice();
+      for (const track of streamRef.current?.getTracks() ?? []) track.stop();
     };
   }, []);
 
@@ -175,6 +217,31 @@ export function Settings() {
     await update({ profile: profileDraft ?? "" });
   }
 
+  async function saveCv(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await update({ cv: cvDraft ?? "" });
+  }
+
+  async function importCv() {
+    setCvBusy(true);
+    setNotice(null);
+    try {
+      const imported = await window.api.importCv();
+      if (!imported) return;
+      setCvDraft(imported.text);
+      setNotice({
+        kind: "ok",
+        text: imported.truncated
+          ? `Imported ${imported.name}. Only the first ${MAX_CV_CHARS.toLocaleString()} characters are kept; review and save.`
+          : `Imported ${imported.name}. Review and save.`,
+      });
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    } finally {
+      setCvBusy(false);
+    }
+  }
+
   async function previewAnswer() {
     setPreviewing(true);
     setNotice(null);
@@ -188,7 +255,7 @@ export function Settings() {
     }
   }
 
-  async function practice() {
+  async function askPractice() {
     setPreviewing(true);
     setNotice(null);
     try {
@@ -198,6 +265,105 @@ export function Settings() {
       setNotice({ kind: "error", text: describe(error) });
     } finally {
       setPreviewing(false);
+    }
+  }
+
+  async function refreshPracticeHistory() {
+    try {
+      setPracticeHistory(await window.api.practiceHistory());
+    } catch {
+      // A failed history read is shown by the session action that needed it.
+    }
+  }
+
+  async function submitRecording(blob: Blob) {
+    setPracticeBusy(true);
+    setNotice(null);
+    try {
+      const audio = await blob.arrayBuffer();
+      const practice = await window.api.practiceStop(audio, blob.type.split(";")[0] ?? "");
+      setView((current) => (current ? { ...current, practice } : current));
+      if (practice.state === "done") await refreshPracticeHistory();
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    } finally {
+      setPracticeBusy(false);
+    }
+  }
+
+  async function startRecording() {
+    setPracticeBusy(true);
+    setNotice(null);
+    try {
+      const practice = await window.api.practiceStart(practiceQuestion);
+      setView((current) => (current ? { ...current, practice } : current));
+      if (practice.state !== "recording") return;
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+      const recorder = new MediaRecorder(stream, { mimeType });
+      streamRef.current = stream;
+      chunksRef.current = [];
+      discardRef.current = false;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        for (const track of stream.getTracks()) track.stop();
+        streamRef.current = null;
+        if (discardRef.current) return;
+        const blob = new Blob(chunksRef.current, { type: mimeType });
+        chunksRef.current = [];
+        void submitRecording(blob);
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+    } catch (error) {
+      setNotice({ kind: "error", text: describeMicError(error) });
+      try {
+        const practice = await window.api.practiceCancel();
+        setView((current) => (current ? { ...current, practice } : current));
+      } catch {
+        // The recording never started, so there is nothing else to clean up.
+      }
+    } finally {
+      setPracticeBusy(false);
+    }
+  }
+
+  function stopRecording() {
+    recorderRef.current?.stop();
+    recorderRef.current = null;
+  }
+
+  async function cancelRecording() {
+    discardRef.current = true;
+    recorderRef.current?.stop();
+    recorderRef.current = null;
+    try {
+      const practice = await window.api.practiceCancel();
+      setView((current) => (current ? { ...current, practice } : current));
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    }
+  }
+
+  async function deletePracticeSession(id: string) {
+    try {
+      setPracticeHistory(await window.api.practiceDeleteSession(id));
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    }
+  }
+
+  async function clearPracticeHistory() {
+    if (!window.confirm("Delete all practice history from this PC?")) return;
+    try {
+      setPracticeHistory(await window.api.practiceClearHistory());
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
     }
   }
 
@@ -286,6 +452,20 @@ export function Settings() {
   const elapsed = listener.startedAt ? formatElapsed(now - listener.startedAt) : "00:00";
   const cost = formatCost(deepgramCost(listener.startedAt, now));
   const answer = view.answer;
+  const practice = view.practice;
+  const recording = practice.state === "recording";
+  const practiceLabel =
+    practice.state === "recording"
+      ? "Recording…"
+      : practice.state === "transcribing"
+        ? "Transcribing…"
+        : practice.state === "scoring"
+          ? "Scoring…"
+          : practice.state === "done"
+            ? "Scored"
+            : practice.state === "error"
+              ? "Error"
+              : "Idle";
   const bullets = answerLines(answer.text);
   const answerKey = view.hotkeys.find((hotkey) => hotkey.action === "answer")?.accelerator;
   const entitled = view.license.state !== "expired";
@@ -406,11 +586,80 @@ export function Settings() {
       <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
         <div className="flex items-start justify-between gap-4">
           <div>
+            <h2 className="text-sm font-semibold text-white">Your CV</h2>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
+              Answers use your CV as the primary fact source. Import a PDF, DOCX, TXT or MD, or paste
+              the text. A scanned PDF without a text layer needs pasting instead.
+            </p>
+          </div>
+          <span
+            className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] ${
+              view.cv ? "border-[#7cffb2]/40 text-[#7cffb2]" : "border-white/10 text-zinc-400"
+            }`}
+          >
+            {view.cv ? "Saved" : "Empty"}
+          </span>
+        </div>
+
+        <form className="mt-4 space-y-2" onSubmit={saveCv}>
+          <label htmlFor="cv" className="text-[13px] font-medium">
+            CV text
+          </label>
+          <textarea
+            id="cv"
+            rows={8}
+            maxLength={MAX_CV_CHARS}
+            value={cvDraft ?? ""}
+            disabled={busy || cvBusy}
+            spellCheck={false}
+            onChange={(event) => setCvDraft(event.target.value)}
+            placeholder="Paste your CV here, or use Import file below. Add the roles, dates, projects and numbers you want answers to use."
+            className="w-full resize-y rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-[13px] leading-relaxed outline-none placeholder:text-zinc-600 focus:border-[#7cffb2]/60 disabled:opacity-50"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-zinc-600">
+              {cvDraft?.length ?? 0}/{MAX_CV_CHARS} · stored encrypted on this PC, sent only to Groq
+              when an answer is generated
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={importCv}
+                disabled={busy || cvBusy}
+                className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+              >
+                {cvBusy ? "Reading…" : "Import file…"}
+              </button>
+              {view.cv && (
+                <button
+                  type="button"
+                  disabled={busy || cvBusy}
+                  onClick={() => update({ cv: "" }, () => setCvDraft(""))}
+                  className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={busy || cvBusy}
+                className="rounded-lg bg-[#7cffb2] px-3.5 py-2 text-[13px] font-semibold text-[#06110b] transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {busy ? "Saving…" : "Save CV"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
             <h2 className="text-sm font-semibold text-white">Answer coach</h2>
             <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
               When the interviewer asks something, Groq turns the last few transcript lines into
-              three short bullets. Add the background below so they use your real experience instead
-              of generic advice.
+              three short bullets. Your CV is the main fact source; the background below fills in
+              anything the CV leaves out.
             </p>
           </div>
           <span
@@ -480,36 +729,6 @@ export function Settings() {
           </p>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/5 pt-3">
-          <label htmlFor="practice-question" className="text-[11.5px] text-zinc-500">
-            Practice:
-          </label>
-          <select
-            id="practice-question"
-            value={practiceQuestion}
-            disabled={busy || previewing || active || starting}
-            onChange={(event) => setPracticeQuestion(event.target.value)}
-            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[12px] outline-none focus:border-[#7cffb2]/60 disabled:opacity-50"
-          >
-            {PRACTICE_QUESTIONS.map((question) => (
-              <option key={question} value={question}>
-                {question}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={practice}
-            disabled={previewing || busy || active || starting || !view.hasGroqKey || !entitled}
-            className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
-          >
-            {previewing ? "Asking…" : "Ask"}
-          </button>
-          <p className="w-full text-[11px] text-zinc-600">
-            Text-only rehearsal; no audio is captured or recorded.
-          </p>
-        </div>
-
         {!view.hasGroqKey && (
           <p className="mt-2 text-[11.5px] text-amber-400">
             Add a Groq key below to generate answers.
@@ -550,6 +769,220 @@ export function Settings() {
             )}
           </div>
         )}
+      </section>
+
+      <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Practice</h2>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
+              Record a spoken answer, then get the transcript and AI feedback on clarity, structure,
+              evidence and brevity. Sessions stay on this PC.
+            </p>
+          </div>
+          <span
+            className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] ${
+              practice.state === "error"
+                ? "border-red-400/40 text-red-300"
+                : recording
+                  ? "border-red-400/40 text-red-300"
+                  : practice.state === "idle"
+                    ? "border-white/10 text-zinc-400"
+                    : "border-[#7cffb2]/40 text-[#7cffb2]"
+            }`}
+          >
+            {practiceLabel}
+          </span>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <select
+            id="practice-question"
+            value={practiceQuestion}
+            disabled={busy || previewing || practiceBusy || active || starting}
+            onChange={(event) => setPracticeQuestion(event.target.value)}
+            aria-label="Practice question"
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[12px] outline-none focus:border-[#7cffb2]/60 disabled:opacity-50"
+          >
+            {PRACTICE_QUESTIONS.map((question) => (
+              <option key={question} value={question}>
+                {question}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={askPractice}
+            disabled={previewing || practiceBusy || active || starting || !view.hasGroqKey || !entitled}
+            className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+          >
+            {previewing ? "Asking…" : "Suggest bullets"}
+          </button>
+          {recording ? (
+            <>
+              <button
+                type="button"
+                onClick={stopRecording}
+                disabled={practiceBusy}
+                className="rounded-lg bg-[#7cffb2] px-3.5 py-1.5 text-[12.5px] font-semibold text-[#06110b] transition-opacity hover:opacity-90 disabled:opacity-40"
+              >
+                Stop &amp; score
+              </button>
+              <button
+                type="button"
+                onClick={cancelRecording}
+                className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10"
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={startRecording}
+              disabled={
+                practiceBusy ||
+                previewing ||
+                busy ||
+                active ||
+                starting ||
+                !view.hasDeepgramKey ||
+                !view.hasGroqKey ||
+                !entitled
+              }
+              className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+            >
+              {practiceBusy ? "Starting…" : "Record answer"}
+            </button>
+          )}
+        </div>
+
+        <p className="mt-2 text-[11px] leading-relaxed text-zinc-600">
+          The microphone is used only while recording. Audio is held in memory, sent to Deepgram
+          once for transcription, and never written to disk.
+        </p>
+
+        {practice.state === "recording" && (
+          <p className="mt-3 text-[12px] text-zinc-400">
+            Recording… speak your answer, then press Stop &amp; score.
+          </p>
+        )}
+        {practice.state === "transcribing" && (
+          <p className="mt-3 text-[12px] text-zinc-400">Transcribing with Deepgram…</p>
+        )}
+        {practice.state === "scoring" && (
+          <p className="mt-3 text-[12px] text-zinc-400">Scoring with Groq…</p>
+        )}
+
+        {practice.error && (
+          <div
+            role="alert"
+            className="mt-3 rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2"
+          >
+            <p className="text-[12.5px] font-medium text-red-200">{practice.error.message}</p>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-red-200/70">
+              {practice.error.hint}
+            </p>
+            {practice.transcript && (
+              <p className="mt-2 whitespace-pre-wrap border-t border-red-400/20 pt-2 text-[12px] leading-relaxed text-red-100/80">
+                {practice.transcript}
+              </p>
+            )}
+          </div>
+        )}
+
+        {practice.state === "done" && practice.session && (
+          <div className="mt-3 rounded-lg border border-white/10 bg-black/30 px-3 py-2">
+            <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">
+              Your answer
+            </p>
+            <p className="mt-1 whitespace-pre-wrap text-[12.5px] leading-relaxed text-zinc-200">
+              {practice.session.answer}
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {SCORE_LABELS.map((key) => (
+                <div
+                  key={key}
+                  className="rounded-lg border border-white/10 bg-white/[0.02] px-2 py-1.5"
+                >
+                  <p className="text-[10px] uppercase tracking-[0.08em] text-zinc-500">{key}</p>
+                  <p className="text-[13px] font-semibold text-[#7cffb2]">
+                    {practice.session?.feedback.scores[key]}/5
+                  </p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-[12px] leading-relaxed text-zinc-300">
+              <span className="text-zinc-500">Improve: </span>
+              {practice.session.feedback.improvement}
+            </p>
+            <p className="mt-2 text-[10.5px] text-zinc-600">AI feedback, not a hiring prediction.</p>
+          </div>
+        )}
+
+        {!view.hasDeepgramKey || !view.hasGroqKey ? (
+          <p className="mt-2 text-[11.5px] text-amber-400">
+            Practice needs both a Deepgram key (transcription) and a Groq key (feedback).
+          </p>
+        ) : null}
+
+        <div className="mt-5 border-t border-white/5 pt-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="text-[13px] font-medium text-white">History</h3>
+            {practiceHistory.length > 0 && (
+              <button
+                type="button"
+                onClick={clearPracticeHistory}
+                className="text-[11.5px] text-zinc-500 underline-offset-2 hover:text-red-300 hover:underline"
+              >
+                Clear all
+              </button>
+            )}
+          </div>
+          {practiceHistory.length === 0 ? (
+            <p className="mt-2 text-[11.5px] text-zinc-600">No sessions yet.</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {practiceHistory.map((session) => (
+                <li
+                  key={session.id}
+                  className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-[12.5px] text-zinc-200">{session.question}</p>
+                      <p className="mt-0.5 text-[11px] text-zinc-500">
+                        {new Date(session.createdAt).toLocaleString()} · avg{" "}
+                        {averageScore(session.feedback).toFixed(1)}/5
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deletePracticeSession(session.id)}
+                      className="shrink-0 text-[11px] text-zinc-500 underline-offset-2 hover:text-red-300 hover:underline"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                  <details className="mt-1">
+                    <summary className="cursor-pointer text-[11px] text-zinc-500">
+                      Transcript &amp; feedback
+                    </summary>
+                    <p className="mt-1 whitespace-pre-wrap text-[12px] leading-relaxed text-zinc-300">
+                      {session.answer}
+                    </p>
+                    <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">
+                      Improve: {session.feedback.improvement}
+                    </p>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 text-[11px] text-zinc-600">
+            Stored encrypted on this PC, never synced. Up to 50 sessions.
+          </p>
+        </div>
       </section>
 
       <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
@@ -776,7 +1209,7 @@ export function Settings() {
             <h2 className="text-sm font-semibold text-white">Sync</h2>
             <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
               Writes an encrypted settings file into a folder your cloud drive already syncs. Only the
-              background, click-through and hotkeys are copied; API keys never are.
+              CV, background, click-through and hotkeys are copied; API keys never are.
             </p>
           </div>
           <span
@@ -875,17 +1308,20 @@ export function Settings() {
         <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-500">
           While listening, the audio your PC plays is streamed to Deepgram for transcription. When a
           question is detected or you press Answer now, the last few transcript lines and your saved
-          background are sent to Groq for three bullets. Nothing is recorded to disk. Transcripts and
-          answers stay in memory and are cleared when you start a new session, panic-hide, or quit.
-          Your background is stored on this PC in the app's settings file, encrypted with the system
-          credential store like the API keys. If sync is on, it is also written to your chosen folder
-          encrypted with your passphrase.
+          CV and background are sent to Groq for three bullets. Nothing is recorded to disk.
+          Transcripts and answers stay in memory and are cleared when you start a new session,
+          panic-hide, or quit. Your CV and background are stored on this PC in the app's settings file,
+          encrypted with the system credential store like the API keys. If sync is on, they are also
+          written to your chosen folder encrypted with your passphrase. Practice answers are held in
+          memory, sent to Deepgram for transcription and Groq for feedback, then only the transcript,
+          scores and improvement are stored encrypted on this PC; practice audio is never saved and
+          practice history is never synced.
         </p>
       </section>
 
       <footer className="mt-auto flex items-center justify-between text-[11px] text-zinc-600">
         <span>Interview Coach v{view.version}</span>
-        <span>Chunk 3 of 5</span>
+        <span>Local-first · no account</span>
       </footer>
     </div>
   );

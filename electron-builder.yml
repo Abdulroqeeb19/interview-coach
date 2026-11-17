@@ -15,8 +15,6 @@ win:
   target:
     - target: nsis
       arch: [x64]
-    - target: portable
-      arch: [x64]
 nsis:
   oneClick: false
   perMachine: false
@@ -29,8 +27,6 @@ mac:
   target:
     - target: dmg
       arch: [x64, arm64]
-    - target: zip
-      arch: [x64, arm64]
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: resources/entitlements.mac.plist
@@ -39,3 +35,4 @@ mac:
   notarize: false
   extendInfo:
     NSScreenCaptureUsageDescription: Interview Coach records system audio so it can transcribe the interviewer. No screen video is recorded.
+    NSMicrophoneUsageDescription: Interview Coach records your practice answers so they can be transcribed and scored. Audio is held in memory and never saved.

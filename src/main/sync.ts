@@ -5,6 +5,7 @@ import path from "node:path";
 import { SYNC_FILE, type SyncPayload, type SyncStatus } from "../shared/sync";
 import {
   applySynced,
+  cvText,
   deviceId,
   hotkeyOverrides,
   isClickThrough,
@@ -57,6 +58,7 @@ async function localPayload(): Promise<SyncPayload> {
     updatedAt: Date.now(),
     device: deviceId(),
     profile: await profileText(),
+    cv: await cvText(),
     clickThrough: isClickThrough(),
     hotkeys: hotkeyOverrides(),
   };
@@ -167,7 +169,7 @@ export async function enableSync(folder: string, secret: string): Promise<SyncSt
   passphrase = trimmed;
   lastHash = "";
   // Keep this device's current settings on the first run instead of silently replacing them.
-  setSyncDirty((await profileText()).trim().length > 0);
+  setSyncDirty((await profileText()).trim().length > 0 || (await cvText()).trim().length > 0);
   status = { enabled: true, folder: resolved, state: "idle", error: null, lastSyncedAt: null, conflict: null };
   startPolling();
   return syncNow();

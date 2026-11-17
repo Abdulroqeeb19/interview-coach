@@ -23,20 +23,29 @@ app
     initSettings(path.join(root, "settings.json"));
     setSyncPublisher(() => {});
 
-    await applyPatch({ profile: "Local profile with six years of backend work." });
+    await applyPatch({
+      profile: "Local profile with six years of backend work.",
+      cv: "Local CV with a unique marker.",
+    });
     let status = await enableSync(cloud, PASSPHRASE);
     assert(status.enabled && !status.error, `sync did not start: ${status.error}`);
 
     const file = path.join(cloud, SYNC_FILE);
     const written = fs.readFileSync(file, "utf8");
     assert(!written.includes("backend work"), "sync file wrote the profile in plaintext");
+    assert(!written.includes("unique marker"), "sync file wrote the CV in plaintext");
     assert(decryptSync(written, PASSPHRASE)?.profile.includes("backend work"), "sync file did not decrypt");
+    assert(decryptSync(written, PASSPHRASE)?.cv.includes("unique marker"), "sync file lost the CV");
 
     // A remote edit is pulled while this device has nothing pending.
     const remote = decryptSync(written, PASSPHRASE);
-    fs.writeFileSync(file, encryptSync({ ...remote, profile: "Remote profile" }, PASSPHRASE));
+    fs.writeFileSync(
+      file,
+      encryptSync({ ...remote, profile: "Remote profile", cv: "Remote CV marker" }, PASSPHRASE),
+    );
     status = await syncNow();
     assert((await publicSettings()).profile === "Remote profile", "remote profile was not applied");
+    assert((await publicSettings()).cv === "Remote CV marker", "remote CV was not applied");
     assert(status.state === "idle" && !status.conflict, `remote pull failed: ${status.error}`);
 
     // Both sides changed: the local copy is kept and the remote one wins.

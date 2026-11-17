@@ -61,6 +61,12 @@ function savedPositionIsUsable(
 async function smokeCapture(win: BrowserWindow, target: string | undefined): Promise<void> {
   if (!target) return;
   await new Promise((resolve) => setTimeout(resolve, Number(process.env.SMOKE_CAPTURE_DELAY ?? 1_200)));
+  if (process.env.SMOKE_CAPTURE_SCROLL) {
+    await win.webContents.executeJavaScript(
+      `window.scrollTo(0, ${Number(process.env.SMOKE_CAPTURE_SCROLL)})`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
   const image = await win.webContents.capturePage();
   writeFileSync(target, image.toPNG());
   console.log(

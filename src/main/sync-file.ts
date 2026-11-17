@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
+import { MAX_CV_CHARS } from "../shared/cv";
 import { HOTKEY_ACTIONS, normalizeAccelerator, type HotkeyAction } from "../shared/hotkeys";
 import type { SyncPayload } from "../shared/sync";
 
@@ -86,6 +87,7 @@ export function decryptSync(text: string, passphrase: string): SyncPayload | nul
       updatedAt: payload.updatedAt,
       device: typeof payload.device === "string" ? payload.device.slice(0, 32) : "",
       profile: payload.profile.slice(0, MAX_PROFILE_CHARS),
+      cv: typeof payload.cv === "string" ? payload.cv.slice(0, MAX_CV_CHARS) : "",
       clickThrough: payload.clickThrough,
       hotkeys: sanitizeHotkeys(payload.hotkeys),
     };

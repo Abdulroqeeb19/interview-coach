@@ -7,6 +7,7 @@ const payload: SyncPayload = {
   updatedAt: 1_700_000_000_000,
   device: "ab12cd34",
   profile: "Six years as a backend engineer.",
+  cv: "CV marker with a real employer.",
   clickThrough: false,
   hotkeys: { listen: "Control+Shift+K" },
 };
@@ -42,5 +43,14 @@ describe("sync file", () => {
   it("caps the synced background", () => {
     const text = encryptSync({ ...payload, profile: "x".repeat(5_000) }, "correct horse battery");
     expect(decryptSync(text, "correct horse battery")?.profile).toHaveLength(2_000);
+  });
+
+  it("caps the synced CV and tolerates an older file without one", () => {
+    const text = encryptSync({ ...payload, cv: "y".repeat(7_000) }, "correct horse battery");
+    expect(decryptSync(text, "correct horse battery")?.cv).toHaveLength(6_000);
+
+    const { cv: _cv, ...older } = payload;
+    const oldText = encryptSync(older as SyncPayload, "correct horse battery");
+    expect(decryptSync(oldText, "correct horse battery")?.cv).toBe("");
   });
 });

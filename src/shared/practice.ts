@@ -1,4 +1,6 @@
-/** Common interview questions for text-only rehearsal. */
+import type { PracticeFeedback, PracticeSession } from "./types";
+
+/** Common interview questions for rehearsal. */
 export const PRACTICE_QUESTIONS = [
   "Tell me about yourself.",
   "Why do you want this role?",
@@ -11,3 +13,115 @@ export const PRACTICE_QUESTIONS = [
   "How do you handle ambiguous requirements?",
   "Why are you leaving your current role?",
 ] as const;
+
+/** Newest sessions are kept; older ones are dropped. */
+export const PRACTICE_HISTORY_LIMIT = 50;
+export const MAX_PRACTICE_ANSWER_CHARS = 4_000;
+
+const SCORE_KEYS = ["clarity", "structure", "evidence", "brevity"] as const;
+
+function score(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const rounded = Math.round(value);
+  return rounded >= 1 && rounded <= 5 ? rounded : null;
+}
+
+/**
+ * Reads the JSON the scoring prompt asks for. Anything unexpected returns null
+ * so the caller can show an honest error instead of invented scores.
+ */
+export function parsePracticeFeedback(raw: string): PracticeFeedback | null {
+  const text = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/```$/, "")
+    .trim();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const input = parsed as Record<string, unknown>;
+
+  const scores = {} as Record<(typeof SCORE_KEYS)[number], number>;
+  for (const key of SCORE_KEYS) {
+    const value = score(input[key]);
+    if (value === null) return null;
+    scores[key] = value;
+  }
+
+  const improvement =
+    typeof input.improvement === "string" ? input.improvement.trim().slice(0, 300) : "";
+  if (!improvement) return null;
+
+  return { scores, improvement };
+}
+
+export function averageScore(feedback: PracticeFeedback): number {
+  const values = SCORE_KEYS.map((key) => feedback.scores[key]);
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function sanitizeSession(input: unknown): PracticeSession | null {
+  if (!input || typeof input !== "object") return null;
+  const raw = input as Record<string, unknown>;
+  if (typeof raw.id !== "string" || !raw.id.trim()) return null;
+  if (typeof raw.question !== "string" || !raw.question.trim()) return null;
+  if (typeof raw.answer !== "string" || !raw.answer.trim()) return null;
+  if (typeof raw.createdAt !== "number" || !Number.isFinite(raw.createdAt)) return null;
+  const feedback =
+    raw.feedback && typeof raw.feedback === "object"
+      ? (raw.feedback as Record<string, unknown>)
+      : null;
+  const scores =
+    feedback && feedback.scores && typeof feedback.scores === "object"
+      ? (feedback.scores as Record<string, unknown>)
+      : null;
+  const parsed =
+    scores && feedback
+      ? parsePracticeFeedback(
+          JSON.stringify({
+            clarity: scores.clarity,
+            structure: scores.structure,
+            evidence: scores.evidence,
+            brevity: scores.brevity,
+            improvement: feedback.improvement,
+          }),
+        )
+      : null;
+  if (!parsed) return null;
+  return {
+    id: raw.id.slice(0, 64),
+    question: raw.question.trim().slice(0, 500),
+    answer: raw.answer.trim().slice(0, MAX_PRACTICE_ANSWER_CHARS),
+    feedback: parsed,
+    createdAt: raw.createdAt,
+  };
+}
+
+/** Validates and caps a history array read from disk or written by a caller. */
+export function sanitizePracticeHistory(input: unknown): PracticeSession[] {
+  if (!Array.isArray(input)) return [];
+  const out: PracticeSession[] = [];
+  for (const entry of input) {
+    const session = sanitizeSession(entry);
+    if (session) out.push(session);
+    if (out.length >= PRACTICE_HISTORY_LIMIT) break;
+  }
+  return out;
+}
+
+/** Pulls the transcript out of a Deepgram pre-recorded response. */
+export function readTranscript(raw: unknown): string {
+  if (!raw || typeof raw !== "object") return "";
+  const results = (raw as { results?: unknown }).results;
+  if (!results || typeof results !== "object") return "";
+  const channels = (results as { channels?: unknown }).channels;
+  if (!Array.isArray(channels)) return "";
+  const alternatives = (channels[0] as { alternatives?: unknown } | undefined)?.alternatives;
+  if (!Array.isArray(alternatives)) return "";
+  const transcript = (alternatives[0] as { transcript?: unknown } | undefined)?.transcript;
+  return typeof transcript === "string" ? transcript.trim().slice(0, MAX_PRACTICE_ANSWER_CHARS) : "";
+}

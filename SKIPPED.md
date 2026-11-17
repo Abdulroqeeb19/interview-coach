@@ -1,18 +1,19 @@
 # Skipped features: challenges, risks and what shipped
 
-This is the working analysis for the four features that were left out of scope. Three of them are
-now built in their local-first form; the remaining work is hardware, payment operations and product
-decisions, not code that can be faked.
+This is the working analysis for the features that were once out of scope. The local-first versions
+are built; the remaining work is hardware, payment operations and product decisions, not code that
+can be faked.
 
 ## Status
 
 | Feature | Status | What is still needed |
 |---|---|---|
-| Reconnect gap | Fixed | Buffer is sized to the whole retry window, not 1 MB. No audio is dropped while a retry can still succeed. |
-| Practice mode | Text-only version shipped | Decide whether microphone answers, scoring and history are wanted. |
-| macOS support | Code and packaging done | A real Mac to verify capture/permissions/Keychain, then Developer ID signing and notarization. |
+| Reconnect gap | Fixed | Socket queue drains in order before new audio; the reconnect gap buffer covers the whole retry window. |
+| Practice mode | Shipped with mic answers, AI scoring and encrypted history | A real Mac microphone-permission run. |
+| CV grounding | Shipped | OCR for scanned PDFs, only if users ask. |
+| macOS support | Code, DMG packaging and CI done | A real Mac to verify capture, screen/microphone permissions and Keychain, then Developer ID signing and notarization. |
 | Billing | Offline trial and signed licenses shipped | Payment collection, refunds, receipts, tax and legal copy are manual. |
-| Cloud sync | Encrypted-folder sync shipped | A hosted backend only if accounts, revocation or device limits are wanted. |
+| Cloud sync | Encrypted-folder sync shipped, now including the CV | A hosted backend only if accounts, revocation or device limits are wanted. |
 
 ## macOS support
 
@@ -27,10 +28,12 @@ installer and Windows-first hotkeys.
 - Chromium's macOS loopback features are enabled only on macOS, and the capture handler uses
   `useSystemPicker: true` there because ScreenCaptureKit audio needs Electron's own picker.
 - Capture errors carry macOS-specific hints (Screen & System Audio Recording, output device).
-- `electron-builder.yml` has `dmg`/`zip` targets for x64 and arm64, hardened runtime, an
-  entitlements file and a screen-capture usage description.
-- `npm run package:mac` builds locally; `npm run package:mac:release` adds notarization once
+- `electron-builder.yml` has a `dmg` target for x64 and arm64 (no ZIP), hardened runtime, an
+  entitlements file, screen-capture and microphone usage descriptions.
+- `npm run package:mac` builds the DMG locally; `npm run package:mac:release` adds notarization once
   `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` are set.
+- `.github/workflows/macos.yml` builds the DMG on a `macos-latest` runner with the same optional
+  signing secrets.
 - The menu bar icon is a template image so it follows light/dark appearance.
 
 **Challenges that remain**
@@ -48,7 +51,8 @@ installer and Windows-first hotkeys.
 - **Hotkeys and UX.** Defaults are still `Control+Shift+…`; they work on macOS and can be rebound.
   Overlay levels, Spaces and full-screen behaviour differ and have not been reviewed on hardware.
 - **Packaging.** A macOS build must be produced on macOS. It needs an `.icns`, hardened runtime,
-  entitlements, Developer ID signing and notarization. An unsigned DMG is blocked by Gatekeeper.
+  entitlements, Developer ID signing and notarization. An unsigned DMG is blocked by Gatekeeper. CI
+  produces the DMG; the current artifact is unsigned until Apple secrets are added.
 
 **Risks**
 
@@ -63,7 +67,8 @@ installer and Windows-first hotkeys.
 2. Start listening against a video call and confirm words appear; test the permission prompt and a
    denied permission.
 3. Re-enter keys, confirm they survive a restart (Keychain), and check hotkeys/overlay on a second
-   display and a full-screen call.
+   display and a full-screen call. Record a practice answer and test the microphone prompt and a
+   denied permission.
 4. Sign and notarize with `npm run package:mac:release`, then test the notarized DMG on a clean Mac.
 
 ## Billing
@@ -115,8 +120,8 @@ Settings and **Your background** were local-only.
 - **Sync** in Settings picks a folder inside OneDrive, Dropbox or iCloud Drive and asks for a
   passphrase (8+ characters).
 - The app writes `interview-coach-sync.json` with AES-256-GCM, a random salt/IV and a
-  scrypt-derived key. Only the background, click-through and hotkeys are included; API keys never
-  are.
+  scrypt-derived key. Only the CV, background, click-through and hotkeys are included; API keys and
+  practice history never are.
 - The passphrase is stored encrypted by the system credential store, so it is not retyped.
 - The folder is polled every five seconds. A changed file is decrypted and applied; a local change
   is written with a temp file and rename.
@@ -129,12 +134,12 @@ Settings and **Your background** were local-only.
 **Challenges that remain**
 
 - **Conflict resolution is whole-file, not a merge.** The user keeps both versions but must copy
-  fields across by hand. Field-level merge needs a base revision per field and is not worth it for
-  three settings.
+  fields across by hand. Field-level merge needs a base revision per field and is not worth it for a
+  few settings.
 - **Clock skew.** The file carries `updatedAt` for display only; change detection uses a content
   hash, so a wrong clock does not cause false writes.
-- **PII.** The background is personal data. It leaves the machine only when the user turns sync on,
-  and only encrypted. There is no server-side deletion because there is no server.
+- **PII.** The CV and background are personal data. They leave the machine only when the user turns
+  sync on, and only encrypted. There is no server-side deletion because there is no server.
 - **Offline and multi-device.** Edits made offline are marked dirty and pushed on the next launch.
   Two devices writing at the same moment produce a conflict copy on the loser, never a silent loss.
 - **Trust.** Sync is opt-in and can be turned off; the folder copy is left in place so the user can
@@ -151,39 +156,88 @@ Settings and **Your background** were local-only.
 Auth + backend + per-user keys, for accounts, revocation, device limits and a web view. The current
 file format can stay as the offline cache.
 
+## CV grounding
+
+**What shipped**
+
+- Settings → **Your CV** accepts PDF, DOCX, TXT or MD, or pasted text. `pdfjs-dist` (legacy build)
+  extracts PDF text and `mammoth` extracts DOCX; files are capped at 10 MB and the saved CV at 6,000
+  characters, with a truncation notice on import.
+- The CV is encrypted in the settings file, sent to Groq only when an answer is generated, and
+  included in encrypted folder sync. It never goes to Deepgram.
+- The prompt makes the CV the primary fact source and the background only a fallback. If neither
+  contains a fact, the model gives a truthful framework instead of inventing experience.
+- Packaged Windows smoke tests imported a PDF, a DOCX and a 6,500-character TXT (capped to 6,000),
+  then generated an answer that cited the saved CV facts.
+
+**Challenges that remain**
+
+- **Scanned PDFs.** Image-only PDFs have no text layer. OCR is not bundled; import returns "No text
+  was found in that file… paste the text instead."
+- **Legacy `.doc`.** Only DOCX is supported. Users must export to PDF/DOCX/TXT.
+- **Extraction quality.** Multi-column layouts can interleave lines. The user can edit the text
+  before saving.
+- **PII.** A CV is more identifying than a short background. Provider calls and local encryption are
+  disclosed in Settings → Privacy.
+
+**Risks**
+
+- A wrong or stale CV produces confident but wrong answers; the user can edit or clear it.
+- An import failure can look like a broken app; every failure has a plain-language hint.
+
 ## Practice mode
 
-Shipped as a text-only rehearsal in Settings: pick a common question, press **Ask**, and get the same
-grounded three bullets. It is disabled while listening and captures no audio.
+Shipped as a full practice loop in Settings: pick a question, record one spoken answer, get a
+transcript and AI feedback, and review the encrypted local history.
 
-**Remaining challenges if it grows**
+**What shipped**
 
-- Microphone answers add a new permission and a recording/privacy surface; recordings need consent,
-  encryption and deletion.
-- Scoring is subjective. LLM feedback can be inconsistent or invent praise/criticism; it must be
-  labelled AI and should not be presented as a hiring prediction.
-- A question bank, timer, history and progress view are product scope, not a small add-on.
+- The renderer records with `MediaRecorder` (`audio/webm;codecs=opus`), sends one in-memory blob to
+  main, and main makes one Deepgram pre-recorded request. Audio is never written to disk.
+- The transcript goes to Groq (`openai/gpt-oss-120b`) with a JSON-only rubric: clarity, structure,
+  evidence and brevity at 1–5 each, plus one concrete improvement.
+- Feedback is labelled "AI feedback, not a hiring prediction". Malformed Groq JSON becomes an honest
+  error; no scores are invented.
+- The newest 50 sessions (question, transcript, scores, improvement, timestamp) are stored encrypted
+  in the settings file. Delete-one and clear-all are in the same card; history is never synced.
+- Practice is disabled while listening, so a live answer is not overwritten.
+- `practice.test.ts` covers feedback parsing, history sanitizing and transcript reading;
+  `npm run check:keys` proves encryption, the 50-session cap, reload, delete and clear. A packaged
+  Windows run produced a real transcript and scores.
+
+**Challenges that remain**
+
+- **Microphone permission.** This is a new TCC surface on macOS and has not been verified on real
+  hardware. `NSMicrophoneUsageDescription` ships in the bundle.
+- **Subjective scoring.** One model's opinion, uncalibrated against human interviewers. It is
+  labelled as AI feedback, not a hiring prediction.
+- **Question bank is fixed.** No timer, follow-up questions or progress trend.
+- **Answer length.** Recordings over 25 MB are rejected with a hint; there is no streaming upload.
 
 **Risks**
 
 - False confidence from a toy score.
-- Privacy of recorded answers.
+- Privacy of spoken answers; Deepgram and Groq calls are required for the feature.
 - Scope creep into a full mock-interview product.
 
 ## Reconnect gap
 
 **What changed**
 
-- The gap buffer is no longer a fixed 1 MB. `gapLimit(sampleRate)` sizes it from the capture rate and
-  the worst-case retry window: three retries (1 s, 2 s, 4 s) plus three 10 s open timeouts, about
-  40 s. At 48 kHz mono 16-bit that is about 3.8 MB.
-- Audio is flushed in order on `onOpen`, and audio that arrives during the handshake stays in the
-  same queue. A retry that never opens no longer throws its gap away.
-- The queue is still memory-only, so the privacy claim holds.
+- Backpressured audio now goes into the same bounded queue used before the socket opens
+  (`routeChunk`). On recovery the queue drains in order first, then the new chunk is sent; the old
+  `bufferedAmount` drop path is gone.
+- The socket queue is still capped at 50 chunks (~5 s) as a stuck-socket guard. At the cap the
+  oldest chunk is dropped.
+- The reconnect gap is held separately by `pushGap` and sized from the capture rate and the
+  worst-case retry window: three retries (1 s, 2 s, 4 s) plus three 10 s open timeouts, about 40 s.
+  At 48 kHz mono 16-bit that is about 3.8 MB. It is flushed in order on `onOpen`.
+- Both buffers are memory-only, so the privacy claim holds.
 
 **Residual risk**
 
 - If all three retries fail, the listener goes to `fatal` and stops capture. There is no session left
   to continue into; that is a deliberate bound, not a silent drop.
-- The hard cap remains a guard against a stuck state machine. If it is ever reached, the oldest audio
-  is dropped; with the retry budget sized correctly this should not happen in normal operation.
+- If a connected socket stays backpressured past the 50-chunk queue, the oldest queued audio is
+  dropped. A working socket drains well before that; the queue is the guard against unbounded
+  memory.

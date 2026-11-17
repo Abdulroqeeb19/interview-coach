@@ -17,7 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Build DMG and ZIP
+      - name: Build DMG
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -35,5 +35,4 @@ jobs:
           name: interview-coach-macos
           path: |
             release/*.dmg
-            release/*.zip
           if-no-files-found: error

@@ -13,7 +13,7 @@ import {
 } from "electron";
 import type { IpcMainEvent, NativeImage } from "electron";
 import path from "node:path";
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { HOTKEY_ACTIONS, HOTKEY_LABELS, type HotkeyAction } from "../shared/hotkeys";
 import type { ErrorInfo, HotkeyStatus, ListenerStatus } from "../shared/types";
 import { classifyCaptureError } from "../shared/audio-errors";
@@ -34,16 +34,26 @@ import {
   testStarted,
 } from "./listener";
 import { answerStatus, practiceAnswer, previewAnswer, setAnswerPublisher } from "./answers";
+import { importCv, importCvFile } from "./cv-import";
 import { activateLicense, licenseStatus } from "./license";
 import {
   applyPatch,
-  ensureProfileEncrypted,
+  clearPracticeHistory,
+  deletePracticeSession,
   hotkeyConfig,
   initSettings,
   isClickThrough,
+  practiceHistory,
   publicSettings,
   setClickThrough as storeSetClickThrough,
 } from "./store";
+import {
+  cancelPractice,
+  practiceStatus,
+  setPracticePublisher,
+  startPractice,
+  stopPractice,
+} from "./practice";
 import {
   applyClickThrough,
   createOverlayWindow,
@@ -88,6 +98,7 @@ const settingsView = async () => ({
   version: app.getVersion(),
   listener: listenerStatus(),
   answer: answerStatus(),
+  practice: practiceStatus(),
   license: licenseStatus(),
   sync: syncStatus(),
 });
@@ -270,6 +281,8 @@ function sanitizeError(raw: unknown): ErrorInfo {
 function registerIpc(): void {
   ipcMain.handle("settings:get", () => settingsView());
 
+  ipcMain.handle("cv:import", () => importCv());
+
   ipcMain.handle("settings:save", async (_event, patch: unknown) => {
     const before = JSON.stringify(hotkeyConfig());
     await applyPatch(patch);
@@ -298,6 +311,23 @@ function registerIpc(): void {
     return practiceAnswer(question);
   });
   ipcMain.handle("answer:status", () => answerStatus());
+
+  ipcMain.handle("practice:start", (_event, question: unknown) => {
+    if (typeof question !== "string") throw new Error("Invalid practice question.");
+    return startPractice(question);
+  });
+  ipcMain.handle("practice:stop", (_event, audio: unknown, mimeType: unknown) => {
+    const buffer = toBuffer(audio);
+    if (!buffer) throw new Error("Invalid recording.");
+    return stopPractice(buffer, typeof mimeType === "string" ? mimeType : "");
+  });
+  ipcMain.handle("practice:cancel", () => cancelPractice());
+  ipcMain.handle("practice:history", () => practiceHistory());
+  ipcMain.handle("practice:delete", (_event, id: unknown) => {
+    if (typeof id !== "string") throw new Error("Invalid practice session.");
+    return deletePracticeSession(id);
+  });
+  ipcMain.handle("practice:clear", () => clearPracticeHistory());
 
   ipcMain.handle("license:activate", (_event, token: unknown) => {
     if (typeof token !== "string") throw new Error("Paste a license key.");
@@ -374,8 +404,7 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     app.setAppUserModelId("com.interviewcoach.desktop");
-    initSettings();
-    await ensureProfileEncrypted();
+    initSettings(process.env.SMOKE_SETTINGS_FILE);
     configureCapture();
     let lastTrayState = "";
     setListenerPublisher((status) => {
@@ -394,6 +423,12 @@ if (!gotLock) {
         appendFileSync(process.env.SMOKE_ANSWER_LOG, `${JSON.stringify(status)}\n`);
       }
       broadcast("answer:status", status);
+    });
+    setPracticePublisher((status) => {
+      if (process.env.SMOKE_PRACTICE_LOG) {
+        appendFileSync(process.env.SMOKE_PRACTICE_LOG, `${JSON.stringify(status)}\n`);
+      }
+      broadcast("practice:status", status);
     });
     setSyncPublisher((next) => broadcast("sync:status", next));
     setSyncAppliedHandler(async (hotkeysChanged) => {
@@ -463,6 +498,56 @@ if (!gotLock) {
         console.log(`[smoke] answer ${JSON.stringify(result)}`);
         if (!process.env.SMOKE_CAPTURE) app.quit();
       }, 2_500);
+    }
+
+    if (process.env.SMOKE_CV_FILE) {
+      setTimeout(async () => {
+        try {
+          const imported = await importCvFile(process.env.SMOKE_CV_FILE as string);
+          if (process.env.SMOKE_CV_SAVE) await applyPatch({ cv: imported.text });
+          const result = JSON.stringify({
+            name: imported.name,
+            chars: imported.text.length,
+            text: imported.text.slice(0, 80),
+            truncated: imported.truncated,
+          });
+          if (process.env.SMOKE_CV_RESULT) writeFileSync(process.env.SMOKE_CV_RESULT, result);
+          console.log(`[smoke] cv ${result}`);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (process.env.SMOKE_CV_RESULT) {
+            writeFileSync(process.env.SMOKE_CV_RESULT, JSON.stringify({ error: message }));
+          }
+          console.error(`[smoke] cv failed ${message}`);
+          process.exitCode = 1;
+        }
+        app.quit();
+      }, 1_200);
+    }
+
+    if (process.env.SMOKE_PRACTICE_FILE) {
+      setTimeout(async () => {
+        try {
+          const started = await startPractice("Tell me about yourself.");
+          if (started.state !== "recording") {
+            throw new Error(started.error?.message ?? `unexpected state ${started.state}`);
+          }
+          const audio = readFileSync(process.env.SMOKE_PRACTICE_FILE as string);
+          const result = await stopPractice(audio, "audio/wav");
+          if (process.env.SMOKE_PRACTICE_RESULT) {
+            writeFileSync(process.env.SMOKE_PRACTICE_RESULT, JSON.stringify(result));
+          }
+          console.log(`[smoke] practice ${JSON.stringify(result)}`);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (process.env.SMOKE_PRACTICE_RESULT) {
+            writeFileSync(process.env.SMOKE_PRACTICE_RESULT, JSON.stringify({ error: message }));
+          }
+          console.error(`[smoke] practice failed ${message}`);
+          process.exitCode = 1;
+        }
+        app.quit();
+      }, 2_000);
     }
   });
 

@@ -9,6 +9,13 @@ export type PublicSettings = {
   hasGroqKey: boolean;
   clickThrough: boolean;
   profile: string;
+  cv: string;
+};
+
+export type CvImport = {
+  name: string;
+  text: string;
+  truncated: boolean;
 };
 
 export type HotkeyStatus = {
@@ -26,6 +33,7 @@ export type SettingsPatch = {
   clickThrough?: boolean;
   hotkeys?: HotkeysPatch;
   profile?: string;
+  cv?: string;
 };
 
 export type ErrorInfo = {
@@ -61,6 +69,45 @@ export type AudioTestResult = {
   message: string;
 };
 
+export type PracticeScores = {
+  clarity: number;
+  structure: number;
+  evidence: number;
+  brevity: number;
+};
+
+export type PracticeFeedback = {
+  scores: PracticeScores;
+  improvement: string;
+};
+
+export type PracticeSession = {
+  id: string;
+  question: string;
+  answer: string;
+  feedback: PracticeFeedback;
+  createdAt: number;
+};
+
+export type PracticeState =
+  | "idle"
+  | "recording"
+  | "transcribing"
+  | "scoring"
+  | "done"
+  | "error";
+
+export type PracticeStatus = {
+  state: PracticeState;
+  question: string;
+  startedAt: number | null;
+  error: ErrorInfo | null;
+  /** Transcript from the last recording; kept when scoring fails. */
+  transcript: string;
+  /** The finished session when state is "done". */
+  session: PracticeSession | null;
+};
+
 export const DEEPGRAM_USD_PER_MINUTE = 0.0077;
 
 export type SettingsView = PublicSettings & {
@@ -69,6 +116,7 @@ export type SettingsView = PublicSettings & {
   version: string;
   listener: ListenerStatus;
   answer: AnswerStatus;
+  practice: PracticeStatus;
   license: LicenseStatus;
   sync: SyncStatus;
 };
@@ -76,6 +124,7 @@ export type SettingsView = PublicSettings & {
 export type Api = {
   getSettings(): Promise<SettingsView>;
   saveSettings(patch: SettingsPatch): Promise<SettingsView>;
+  importCv(): Promise<CvImport | null>;
   toggleOverlay(): Promise<boolean>;
   startListening(): Promise<ListenerStatus>;
   stopListening(): Promise<ListenerStatus>;
@@ -83,6 +132,12 @@ export type Api = {
   answerNow(): Promise<AnswerStatus>;
   previewAnswer(): Promise<AnswerStatus>;
   practiceAnswer(question: string): Promise<AnswerStatus>;
+  practiceStart(question: string): Promise<PracticeStatus>;
+  practiceStop(audio: ArrayBuffer, mimeType: string): Promise<PracticeStatus>;
+  practiceCancel(): Promise<PracticeStatus>;
+  practiceHistory(): Promise<PracticeSession[]>;
+  practiceDeleteSession(id: string): Promise<PracticeSession[]>;
+  practiceClearHistory(): Promise<PracticeSession[]>;
   activateLicense(token: string): Promise<LicenseStatus>;
   chooseSyncFolder(): Promise<string | null>;
   enableSync(folder: string, passphrase: string): Promise<SyncStatus>;
@@ -100,6 +155,7 @@ export type Api = {
   onCaptureStop(callback: () => void): () => void;
   onListenerStatus(callback: (status: ListenerStatus) => void): () => void;
   onAnswerStatus(callback: (status: AnswerStatus) => void): () => void;
+  onPracticeStatus(callback: (status: PracticeStatus) => void): () => void;
   onHotkeys(callback: (hotkeys: HotkeyStatus[]) => void): () => void;
   onSyncStatus(callback: (status: SyncStatus) => void): () => void;
   onSettingsChanged(callback: (view: SettingsView) => void): () => void;

@@ -9,7 +9,9 @@ import {
   type HotkeyAction,
 } from "../shared/hotkeys";
 import type { SyncPayload } from "../shared/sync";
-import type { KeyName, PublicSettings } from "../shared/types";
+import { MAX_CV_CHARS } from "../shared/cv";
+import { sanitizePracticeHistory } from "../shared/practice";
+import type { KeyName, PracticeSession, PublicSettings } from "../shared/types";
 import { decrypt, encrypt, encryptionAvailable } from "./secrets";
 
 type Stored = {
@@ -19,6 +21,8 @@ type Stored = {
   overlay: { x: number | null; y: number | null };
   hotkeys: Partial<Record<HotkeyAction, string>>;
   profile: string;
+  cv: string;
+  practice: string;
   trialStartedAt: number;
   license: string;
   deviceId: string;
@@ -33,6 +37,8 @@ const DEFAULTS: Stored = {
   overlay: { x: null, y: null },
   hotkeys: {},
   profile: "",
+  cv: "",
+  practice: "",
   trialStartedAt: 0,
   license: "",
   deviceId: "",
@@ -46,12 +52,16 @@ let state: Stored = structuredClone(DEFAULTS);
 let file = "";
 let profilePlain = "";
 let profileLoaded = false;
-let profileNeedsEncryption = false;
+let cvPlain = "";
+let cvLoaded = false;
+let practicePlain: PracticeSession[] | null = null;
 
-function resetProfileCache(): void {
+function resetCaches(): void {
   profilePlain = "";
   profileLoaded = false;
-  profileNeedsEncryption = false;
+  cvPlain = "";
+  cvLoaded = false;
+  practicePlain = null;
 }
 
 const asNumberOrNull = (value: unknown): number | null =>
@@ -81,6 +91,8 @@ export function initSettings(filePath?: string): void {
       overlay: { x: asNumberOrNull(overlay.x), y: asNumberOrNull(overlay.y) },
       hotkeys,
       profile: typeof raw.profile === "string" ? raw.profile : "",
+      cv: typeof raw.cv === "string" ? raw.cv : "",
+      practice: typeof raw.practice === "string" ? raw.practice : "",
       trialStartedAt:
         typeof raw.trialStartedAt === "number" && raw.trialStartedAt > 0 ? raw.trialStartedAt : 0,
       license: typeof raw.license === "string" ? raw.license : "",
@@ -88,7 +100,7 @@ export function initSettings(filePath?: string): void {
       sync: readSync(raw.sync),
       syncDirty: raw.syncDirty === true,
     };
-    resetProfileCache();
+    resetCaches();
   } catch {
     if (existsSync(file)) {
       try {
@@ -98,7 +110,7 @@ export function initSettings(filePath?: string): void {
       }
     }
     state = structuredClone(DEFAULTS);
-    resetProfileCache();
+    resetCaches();
   }
 
   // The trial starts at first launch; the device id names conflict copies.
@@ -198,22 +210,24 @@ function saveHotkeys(input: unknown): void {
 }
 
 export async function publicSettings(): Promise<PublicSettings> {
-  const [deepgram, groq, profile] = await Promise.all([
+  const [deepgram, groq, profile, cv] = await Promise.all([
     keyFor("deepgram"),
     keyFor("groq"),
     profileText(),
+    cvText(),
   ]);
   return {
     hasDeepgramKey: deepgram.length > 0,
     hasGroqKey: groq.length > 0,
     clickThrough: state.clickThrough,
     profile,
+    cv,
   };
 }
 
 /**
- * Decrypts the saved background on first use. Files written before this field was encrypted
- * contain plaintext; that value is returned once and re-encrypted by `ensureProfileEncrypted`.
+ * Decrypts the saved background on first use. A value that is not an encrypted
+ * blob (a legacy plaintext profile) is discarded rather than read.
  */
 export async function profileText(): Promise<string> {
   if (profileLoaded) return profilePlain;
@@ -227,27 +241,33 @@ export async function profileText(): Promise<string> {
     profileLoaded = true;
     return profilePlain;
   } catch {
-    profilePlain = state.profile.slice(0, MAX_PROFILE_CHARS);
+    state.profile = "";
+    profilePlain = "";
     profileLoaded = true;
-    profileNeedsEncryption = true;
-    return profilePlain;
+    persist();
+    return "";
   }
 }
 
-/** Migrates a legacy plaintext background to DPAPI on startup. */
-export async function ensureProfileEncrypted(): Promise<void> {
-  const value = await profileText();
-  if (!profileNeedsEncryption) return;
-  if (!value) {
-    state.profile = "";
-    profileNeedsEncryption = false;
-    persist();
-    return;
+/** Decrypts the saved CV. A value that is not an encrypted blob is discarded, never read. */
+export async function cvText(): Promise<string> {
+  if (cvLoaded) return cvPlain;
+  if (!state.cv) {
+    cvPlain = "";
+    cvLoaded = true;
+    return "";
   }
-  if (!(await encryptionAvailable())) return;
-  state.profile = await encrypt(value);
-  profileNeedsEncryption = false;
-  persist();
+  try {
+    cvPlain = (await decrypt(state.cv)).slice(0, MAX_CV_CHARS);
+    cvLoaded = true;
+    return cvPlain;
+  } catch {
+    state.cv = "";
+    cvPlain = "";
+    cvLoaded = true;
+    persist();
+    return "";
+  }
 }
 
 export async function applyPatch(patch: unknown): Promise<void> {
@@ -284,11 +304,22 @@ export async function applyPatch(patch: unknown): Promise<void> {
     state.profile = value ? await encrypt(value) : "";
     profilePlain = value;
     profileLoaded = true;
-    profileNeedsEncryption = false;
     persist();
   }
 
-  if ("hotkeys" in input || "profile" in input) {
+  if ("cv" in input) {
+    if (typeof input.cv !== "string") throw new Error("Invalid CV.");
+    const value = input.cv.slice(0, MAX_CV_CHARS);
+    if (value && !(await encryptionAvailable())) {
+      throw new Error("System credential encryption is unavailable, so the CV cannot be stored safely.");
+    }
+    state.cv = value ? await encrypt(value) : "";
+    cvPlain = value;
+    cvLoaded = true;
+    persist();
+  }
+
+  if ("hotkeys" in input || "profile" in input || "cv" in input) {
     state.syncDirty = true;
     persist();
   }
@@ -369,15 +400,62 @@ export function hotkeyOverrides(): Partial<Record<HotkeyAction, string>> {
 export async function applySynced(payload: SyncPayload): Promise<{ hotkeysChanged: boolean }> {
   const before = JSON.stringify(hotkeyConfig());
   const profile = payload.profile.slice(0, MAX_PROFILE_CHARS);
-  if (profile && !(await encryptionAvailable())) {
-    throw new Error("System credential encryption is unavailable, so the synced background cannot be stored.");
+  const cv = payload.cv.slice(0, MAX_CV_CHARS);
+  if ((profile || cv) && !(await encryptionAvailable())) {
+    throw new Error("System credential encryption is unavailable, so the synced facts cannot be stored.");
   }
   state.profile = profile ? await encrypt(profile) : "";
   profilePlain = profile;
   profileLoaded = true;
-  profileNeedsEncryption = false;
+  state.cv = cv ? await encrypt(cv) : "";
+  cvPlain = cv;
+  cvLoaded = true;
   state.clickThrough = payload.clickThrough;
   state.hotkeys = { ...payload.hotkeys };
   persist();
   return { hotkeysChanged: JSON.stringify(hotkeyConfig()) !== before };
+}
+
+/** Decrypts the local practice history. A damaged blob is cleared rather than guessed at. */
+export async function practiceHistory(): Promise<PracticeSession[]> {
+  if (practicePlain) return practicePlain;
+  if (!state.practice) {
+    practicePlain = [];
+    return practicePlain;
+  }
+  try {
+    practicePlain = sanitizePracticeHistory(JSON.parse(await decrypt(state.practice)) as unknown);
+    return practicePlain;
+  } catch {
+    state.practice = "";
+    practicePlain = [];
+    persist();
+    return practicePlain;
+  }
+}
+
+async function writePracticeHistory(sessions: PracticeSession[]): Promise<PracticeSession[]> {
+  const capped = sanitizePracticeHistory(sessions);
+  if (capped.length && !(await encryptionAvailable())) {
+    throw new Error("System credential encryption is unavailable, so practice history cannot be stored.");
+  }
+  state.practice = capped.length ? await encrypt(JSON.stringify(capped)) : "";
+  practicePlain = capped;
+  persist();
+  return capped;
+}
+
+/** Newest first; the sanitizer drops old sessions past the cap. */
+export async function savePracticeSession(session: PracticeSession): Promise<PracticeSession[]> {
+  const current = await practiceHistory();
+  return writePracticeHistory([session, ...current.filter((item) => item.id !== session.id)]);
+}
+
+export async function deletePracticeSession(id: string): Promise<PracticeSession[]> {
+  const current = await practiceHistory();
+  return writePracticeHistory(current.filter((item) => item.id !== id));
+}
+
+export async function clearPracticeHistory(): Promise<PracticeSession[]> {
+  return writePracticeHistory([]);
 }
