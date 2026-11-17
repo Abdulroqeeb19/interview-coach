@@ -28,6 +28,8 @@ jobs:
           if [ -n "$CSC_LINK" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ]; then
             npm run package:mac:release
           else
+            # Empty signing env vars make electron-builder try to import a certificate.
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
             CSC_IDENTITY_AUTO_DISCOVERY=false npm run package:mac
           fi
       - uses: actions/upload-artifact@v4
