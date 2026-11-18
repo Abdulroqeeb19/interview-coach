@@ -55,6 +55,7 @@ function New-Mark([int]$size, [string]$outPath, [string]$barColor, [switch]$Back
 $root = Join-Path $PSScriptRoot '..\resources'
 New-Item -ItemType Directory -Force -Path $root | Out-Null
 New-Mark 512 (Join-Path $root 'icon.png') '#7CFFB2' -Background
-# Tray glyphs are transparent: mint on a dark taskbar, near-black on a light one.
+# Windows: the dark square keeps the glyph visible on both light and dark taskbars.
+New-Mark 32 (Join-Path $root 'tray-win.png') '#7CFFB2' -Background
+# macOS: a transparent template glyph, recolored by the menu bar.
 New-Mark 32 (Join-Path $root 'tray-light.png') '#7CFFB2'
-New-Mark 32 (Join-Path $root 'tray-dark.png') '#0E1116'

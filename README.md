@@ -180,6 +180,6 @@ artifacts must be built on macOS (`npm run package:mac`, DMG only).
   can be rebound in Settings.
 - Check your employer's and the interviewer's rules before using live assistance.
 - Step-by-step setup, call and practice guidance: [GUIDE.md](GUIDE.md).
-- Icons: `scripts/make-icons.ps1` regenerates `resources/icon.png`, `tray-light.png` and
-  `tray-dark.png`.
+- Icons: `scripts/make-icons.ps1` regenerates `resources/icon.png`, `tray-win.png` and
+  `tray-light.png`.
 - Full risk list and current status: [RISKS.md](RISKS.md).

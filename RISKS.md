@@ -27,7 +27,7 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 12 | Exclusive-fullscreen apps sit above the overlay | Panel hidden during a call | Mitigated | `screen-saver` topmost level, re-asserted every 5 s while visible. True exclusive fullscreen (some games) cannot be overlaid; accepted. |
 | 13 | Alt+F4 destroys the overlay | No way back | Fixed | Show/toggle hotkeys recreate the window. Capture is told the host closed and moves to an error state. |
 | 14 | Hotkey already taken by another app | Action silently unavailable | Fixed | Configurable hotkeys; registration failure is shown in Settings and logged. Duplicate shortcuts are rejected before saving. |
-| 15 | Tray icon disappears on light or dark taskbars | User cannot find the app | Fixed | Theme-aware `tray-light.png` / `tray-dark.png`, switched on `nativeTheme` updates. |
+| 15 | Tray icon disappears on light or dark taskbars | User cannot find the app | Fixed | Windows uses `tray-win.png`, a mint glyph on its own dark square, so contrast does not depend on the taskbar color. This replaced the `nativeTheme` pair, which followed the Windows app mode and went invisible when the app mode was light but the taskbar was dark. macOS uses the transparent template glyph. |
 | 16 | Overlay position off-screen after a monitor change | Invisible panel | Fixed | Saved position is validated against all work areas; falls back to top-centre. |
 
 ## Security and privacy

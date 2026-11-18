@@ -6,7 +6,6 @@ import {
   ipcMain,
   Menu,
   nativeImage,
-  nativeTheme,
   screen,
   session,
   Tray,
@@ -116,15 +115,14 @@ function setClickThrough(value: boolean): void {
 }
 
 function trayImage(): NativeImage {
-  const name = nativeTheme.shouldUseDarkColors ? "tray-light.png" : "tray-dark.png";
   const dir = app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), "resources");
+  // Windows gets an icon with its own dark square so it stays visible on any taskbar color.
+  // macOS expects a transparent template glyph that follows the system appearance.
+  const name = process.platform === "darwin" ? "tray-light.png" : "tray-win.png";
   const image = nativeImage.createFromPath(path.join(dir, name));
-  // The macOS menu bar expects a monochrome template image that follows the system appearance.
   if (process.platform === "darwin") image.setTemplateImage(true);
   if (!image.isEmpty()) return image;
-  return nativeImage.createFromPath(
-    path.join(dir, name === "tray-light.png" ? "tray-dark.png" : "tray-light.png"),
-  );
+  return nativeImage.createFromPath(path.join(dir, "tray-light.png"));
 }
 
 function refreshTray(): void {
@@ -176,7 +174,6 @@ function createTray(): void {
     refreshTray();
   });
   tray.on("double-click", () => openSettingsWindow());
-  nativeTheme.on("updated", () => tray?.setImage(trayImage()));
   refreshTray();
 }
 

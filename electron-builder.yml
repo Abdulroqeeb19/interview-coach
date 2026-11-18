@@ -6,10 +6,10 @@ directories:
 files:
   - out/**/*
 extraResources:
+  - from: resources/tray-win.png
+    to: tray-win.png
   - from: resources/tray-light.png
     to: tray-light.png
-  - from: resources/tray-dark.png
-    to: tray-dark.png
 win:
   icon: resources/icon.png
   target:
