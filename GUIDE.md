@@ -1,0 +1,130 @@
+# Interview Coach: usage guide
+
+How to set the app up, run it in a live call, and get better answers out of it.
+
+## 1. First run (about 10 minutes)
+
+1. Open **Settings** from the tray.
+2. Paste a **Deepgram** key and a **Groq** key. Listening needs both; practice needs both.
+3. Import **Your CV** — PDF, DOCX, TXT or MD — or paste it. Scanned image-only PDFs have no text;
+   paste those instead.
+4. Fill **Your background** only with what the CV doesn't cover (notice period, location,
+   constraints, role preferences). It is fallback context, not a second CV.
+5. Press **Test system audio** while a video is playing. It captures 2.5 s and reports the level;
+   silence means the wrong playback device or a muted app.
+6. Rebind any hotkey that another app already owns. Settings flags conflicts.
+7. Run one **Preview an answer** to confirm Groq responds and to see the bullet style.
+
+The 14-day trial starts at first launch. After that, paste a license under **License** — it is
+checked offline.
+
+## 2. Default hotkeys
+
+| Keys | Action |
+|---|---|
+| `Ctrl+Shift+Space` | Show / hide overlay |
+| `Ctrl+Shift+L` | Start / stop listening |
+| `Ctrl+Shift+Enter` | Answer now (latest transcript line) |
+| `Ctrl+Shift+M` | Toggle click-through (on by default) |
+| `Ctrl+Shift+X` | Panic hide: hide, stop listening, clear transcript |
+
+## 3. Before every call
+
+- Start the call first, confirm the interviewer's audio comes through **this PC**, then press
+  `Ctrl+Shift+L`. The app hears system audio only — never your microphone — so a phone call or
+  in-person interviewer is invisible to it.
+- Put the overlay on a second display or a screen corner, and confirm click-through is on so it
+  doesn't eat clicks.
+- Verify the panel is absent from your screen share once. It uses Windows capture exclusion, but it
+  is **not** hidden from a camera pointed at the screen.
+- Have the CV open in Settings for a final skim: if a number or project isn't in the CV, the coach
+  cannot use it.
+
+## 4. During the call
+
+- Questions are detected automatically after a 900 ms pause; three bullets stream in about 1.5 s. If
+  detection misses, press `Ctrl+Shift+Enter` — it uses the latest transcript line, so it still works
+  after the interviewer stops talking.
+- Treat bullets as **scaffolding, not a script**. Read the first one silently, then answer in your
+  own words. Reading verbatim is the fastest way to sound unnatural.
+- Behavioral question → answer in STAR: situation, task, action, result. The bullets usually cover
+  action and result; you supply the context.
+- A newer question replaces an answer still generating, so don't spam **Answer now**.
+- If the overlay says **Reconnecting…**, keep talking — audio from the retry window is buffered and
+  transcribed after reconnect.
+- If someone walks in or you're sharing the wrong window, `Ctrl+Shift+X` hides everything and stops
+  listening.
+
+## 5. Making the answers effective
+
+**CV is the ceiling on answer quality.** Write it as a fact bank, not prose:
+
+- One line per achievement: action + scope + tool + number. "Cut checkout failures 40% by adding
+  idempotent retries to a four-person payments service" beats "responsible for reliability."
+- Include the exact stack, domain and seniority signals you want repeated back.
+- Keep it under 6,000 characters — that's the hard cap. Cut duties, keep outcomes.
+- After any call where the answer felt generic, add the missing fact to the CV. That is the real
+  improvement loop.
+
+**Background** should only hold facts the CV lacks. Duplicating the CV wastes context.
+
+**Delivery beats content.** Aim for 60–90 seconds: headline answer in the first sentence, one
+example, one result, stop. The model can only give you material; pacing and eye contact are yours.
+
+## 6. Practice loop that actually moves scores
+
+Settings → **Practice**, one question at a time from the built-in ten:
+
+1. Record a 60–90 second answer and stop.
+2. Read the transcript first — it exposes filler and rambling better than the scores do.
+3. Read the single improvement, then re-record the same question once. Two takes is enough; more
+   becomes memorization.
+4. Target 4s. A 5 usually means polished, not necessarily better; the scores are one model's
+   opinion, not a hiring prediction.
+5. Review older sessions in the history (newest 50, encrypted, local-only) to spot the same weakness
+   repeating. Delete sessions you don't need, or clear all.
+
+Practice is disabled while listening, so a live answer is never overwritten.
+
+## 7. Sync and privacy rules
+
+- **Sync** copies only CV, background, click-through and hotkeys, encrypted with your passphrase.
+  Keys and practice history never leave the device.
+- The passphrase is not recoverable. Lose it and you delete `interview-coach-sync.json` and start
+  again.
+- What leaves the machine: system audio → Deepgram while listening; transcript + CV + background →
+  Groq when an answer is generated; practice audio → Deepgram once; practice transcript → Groq once.
+- What stays: API keys, CV, background and practice history, encrypted at rest with DPAPI/Keychain.
+  Practice audio is never written to disk.
+- Don't paste confidential employer material into the CV or background — it will be sent to Groq.
+
+## 8. Limits and don'ts
+
+- It cannot hear a phone call, an in-person interviewer, or audio from another device.
+- It won't invent experience. If the CV lacks a fact, you get a framework answer — correct
+  behaviour, weaker output.
+- Unsigned Windows build → SmartScreen warning. Unsigned macOS DMG → Gatekeeper blocks it until
+  Apple credentials are added.
+- macOS has not been run on real hardware yet: capture, permissions and the mic prompt are
+  unverified.
+- Check your employer's and interviewer's rules before using live assistance; using it where it's
+  prohibited is on you.
+
+## 9. Quick fixes
+
+| Symptom | Fix |
+|---|---|
+| "Windows could not open system audio" | Correct default playback device, disable audio enhancements, retest |
+| Audio test says no audio | Play something during the test; check the volume mixer isn't muting the app |
+| Deepgram 401 | Fresh key with credit |
+| Groq rejected / rate limited | Check key or wait and press Answer now; listening keeps running |
+| Answers ignore your experience | CV missing the fact, or both CV and background empty |
+| Practice: no speech | Mic connected and allowed, then re-record |
+| CV import: no text | Scanned PDF; paste the text |
+| Trial ended | Paste a license; the check is offline |
+
+## Related docs
+
+- [README.md](README.md) — build, features, troubleshooting.
+- [RISKS.md](RISKS.md) — full risk register and status.
+- [SKIPPED.md](SKIPPED.md) — what shipped, what is deferred.
