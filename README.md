@@ -31,6 +31,17 @@ background** is optional fallback context. A new install starts a 14-day trial.
   the shipped build.
 - Clock changes can extend a trial; there is no server to check against.
 
+## Startup
+
+**Open at login** under **Startup** in Settings registers the packaged app with the OS login items.
+It is off by default. A login launch starts in the tray with the overlay hidden; use the show hotkey,
+the tray icon or launching the app again to reveal it. Development runs never register Electron as a
+login item.
+
+- Windows adds a `--hidden` argument to the per-user Run key.
+- macOS uses the app's login item and may ask for approval under System Settings > General > Login
+  Items. Login-item behavior on unsigned local builds is not verified on Mac hardware here.
+
 ## Sync
 
 **Sync** in Settings writes an encrypted `interview-coach-sync.json` into a folder you choose inside

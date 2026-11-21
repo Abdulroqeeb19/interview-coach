@@ -1072,6 +1072,27 @@ export function Settings() {
       </section>
 
       <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+        <h2 className="text-sm font-semibold text-white">Startup</h2>
+
+        <div className="mt-3 flex items-center justify-between gap-6">
+          <div>
+            <p className="text-[13px]">Open at login</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-zinc-500">
+              Start in the tray when you sign in. The overlay stays hidden until you show it.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={view.openAtLogin}
+            disabled={busy}
+            onChange={(event) => update({ openAtLogin: event.target.checked })}
+            aria-label="Open at login"
+            className="size-4 shrink-0 accent-[#7cffb2]"
+          />
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
         <h2 className="text-sm font-semibold text-white">Overlay</h2>
 
         <div className="mt-3 flex items-center justify-between gap-6">

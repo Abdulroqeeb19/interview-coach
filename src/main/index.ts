@@ -14,6 +14,7 @@ import type { IpcMainEvent, NativeImage } from "electron";
 import path from "node:path";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { HOTKEY_ACTIONS, HOTKEY_LABELS, type HotkeyAction } from "../shared/hotkeys";
+import { shouldStartHidden } from "../shared/startup";
 import type { ErrorInfo, HotkeyStatus, ListenerStatus } from "../shared/types";
 import { classifyCaptureError } from "../shared/audio-errors";
 import {
@@ -42,6 +43,7 @@ import {
   hotkeyConfig,
   initSettings,
   isClickThrough,
+  openAtLoginEnabled,
   practiceHistory,
   publicSettings,
   setClickThrough as storeSetClickThrough,
@@ -106,6 +108,16 @@ function broadcast(channel: string, payload: unknown): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(channel, payload);
   }
+}
+
+/** Applies the saved startup preference. Smoke runs use a temp settings file and must not touch the machine. */
+function applyOpenAtLogin(enabled: boolean): void {
+  if (!app.isPackaged || process.env.SMOKE_SETTINGS_FILE) return;
+  app.setLoginItemSettings({
+    openAtLogin: enabled,
+    // Windows starts the login launch in the tray instead of showing the overlay.
+    ...(process.platform === "win32" ? { args: ["--hidden"] } : {}),
+  });
 }
 
 function setClickThrough(value: boolean): void {
@@ -283,6 +295,7 @@ function registerIpc(): void {
   ipcMain.handle("settings:save", async (_event, patch: unknown) => {
     const before = JSON.stringify(hotkeyConfig());
     await applyPatch(patch);
+    applyOpenAtLogin(openAtLoginEnabled());
     if (JSON.stringify(hotkeyConfig()) !== before) registerHotkeys();
     await refreshAnswerAvailability();
     applyClickThrough();
@@ -402,6 +415,14 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     app.setAppUserModelId("com.interviewcoach.desktop");
     initSettings(process.env.SMOKE_SETTINGS_FILE);
+    applyOpenAtLogin(openAtLoginEnabled());
+    const startHidden = shouldStartHidden({
+      enabled: openAtLoginEnabled(),
+      argv: process.argv,
+      platform: process.platform,
+      wasOpenedAtLogin:
+        process.platform === "darwin" && app.getLoginItemSettings().wasOpenedAtLogin,
+    });
     configureCapture();
     let lastTrayState = "";
     setListenerPublisher((status) => {
@@ -435,7 +456,7 @@ if (!gotLock) {
       broadcast("settings:changed", await settingsView());
     });
     onOverlayClosed(() => captureEnded());
-    createOverlayWindow();
+    createOverlayWindow(!startHidden);
     if (process.env.SMOKE_CAPTURE_SETTINGS) openSettingsWindow();
     createTray();
     registerHotkeys();

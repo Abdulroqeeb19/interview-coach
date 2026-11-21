@@ -39,6 +39,9 @@ checked offline.
   is **not** hidden from a camera pointed at the screen.
 - Have the CV open in Settings for a final skim: if a number or project isn't in the CV, the coach
   cannot use it.
+- To have the coach already running before the call, turn on **Open at login** under **Startup**. It
+  is off by default, starts in the tray with the overlay hidden, and the OS may ask you to approve it
+  in its login-items settings. Show the overlay with `Ctrl+Shift+Space` or the tray icon.
 
 ## 4. During the call
 

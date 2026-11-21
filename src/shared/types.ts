@@ -8,6 +8,7 @@ export type PublicSettings = {
   hasDeepgramKey: boolean;
   hasGroqKey: boolean;
   clickThrough: boolean;
+  openAtLogin: boolean;
   profile: string;
   cv: string;
 };
@@ -31,6 +32,7 @@ export type SettingsPatch = {
   deepgramKey?: string | null;
   groqKey?: string | null;
   clickThrough?: boolean;
+  openAtLogin?: boolean;
   hotkeys?: HotkeysPatch;
   profile?: string;
   cv?: string;

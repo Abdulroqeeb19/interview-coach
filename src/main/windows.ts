@@ -113,7 +113,7 @@ async function smokeCapture(win: BrowserWindow, target: string | undefined): Pro
   console.log(`[smoke] overlay mint pixels shown=${shown} hidden=${hidden} delta=${shown - hidden}`);
 }
 
-export function createOverlayWindow(): BrowserWindow {
+export function createOverlayWindow(showOnReady = true): BrowserWindow {
   if (overlay) return overlay;
 
   const saved = overlayPosition();
@@ -181,7 +181,7 @@ export function createOverlayWindow(): BrowserWindow {
   });
 
   overlay.once("ready-to-show", () => {
-    overlay?.showInactive();
+    if (showOnReady) overlay?.showInactive();
     applyClickThrough();
     if (overlay) void smokeCapture(overlay, process.env.SMOKE_CAPTURE);
   });

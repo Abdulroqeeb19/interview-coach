@@ -18,6 +18,7 @@ type Stored = {
   version: 1;
   keys: Partial<Record<KeyName, string>>;
   clickThrough: boolean;
+  openAtLogin: boolean;
   overlay: { x: number | null; y: number | null };
   hotkeys: Partial<Record<HotkeyAction, string>>;
   profile: string;
@@ -34,6 +35,7 @@ const DEFAULTS: Stored = {
   version: 1,
   keys: {},
   clickThrough: true,
+  openAtLogin: false,
   overlay: { x: null, y: null },
   hotkeys: {},
   profile: "",
@@ -88,6 +90,7 @@ export function initSettings(filePath?: string): void {
         groq: typeof keys.groq === "string" ? keys.groq : undefined,
       },
       clickThrough: typeof raw.clickThrough === "boolean" ? raw.clickThrough : DEFAULTS.clickThrough,
+      openAtLogin: raw.openAtLogin === true,
       overlay: { x: asNumberOrNull(overlay.x), y: asNumberOrNull(overlay.y) },
       hotkeys,
       profile: typeof raw.profile === "string" ? raw.profile : "",
@@ -180,6 +183,10 @@ export function isClickThrough(): boolean {
   return state.clickThrough;
 }
 
+export function openAtLoginEnabled(): boolean {
+  return state.openAtLogin;
+}
+
 export function hotkeyConfig(): Record<HotkeyAction, string> {
   return { ...HOTKEY_DEFAULTS, ...state.hotkeys };
 }
@@ -220,6 +227,7 @@ export async function publicSettings(): Promise<PublicSettings> {
     hasDeepgramKey: deepgram.length > 0,
     hasGroqKey: groq.length > 0,
     clickThrough: state.clickThrough,
+    openAtLogin: state.openAtLogin,
     profile,
     cv,
   };
@@ -289,6 +297,12 @@ export async function applyPatch(patch: unknown): Promise<void> {
   if ("clickThrough" in input) {
     if (typeof input.clickThrough !== "boolean") throw new Error("Invalid click-through value.");
     setClickThrough(input.clickThrough);
+  }
+
+  if ("openAtLogin" in input) {
+    if (typeof input.openAtLogin !== "boolean") throw new Error("Invalid open-at-login value.");
+    state.openAtLogin = input.openAtLogin;
+    persist();
   }
 
   if ("hotkeys" in input) saveHotkeys(input.hotkeys);

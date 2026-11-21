@@ -111,6 +111,14 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 56 | CV text injects instructions into the answer prompt | Model follows attacker text | Mitigated | CV, background and transcript are delimited with `<<<`/`>>>`, embedded `>>>` is escaped, and the system prompt calls them untrusted data. A model can still be swayed; answers stay labelled AI. |
 | 57 | macOS microphone permission prompt is hidden or denied | Practice cannot record on a Mac | Mitigated, needs hardware test | `NSMicrophoneUsageDescription` ships in the bundle and renderer errors map to a System Settings hint. Not verified on real Mac hardware. |
 
+## Startup
+
+| # | Risk | Impact | Status | What was done |
+|---|---|---|---|---|
+| 58 | Development Electron binary registered as a login item | Dev runs pollute the user's startup list and launch the wrong executable | Fixed | Login-item writes run only in `app.isPackaged` builds and are skipped during smoke runs. Settings stay in `store.ts`; the OS call lives in the main process, so `npm run check:keys` cannot touch the startup list. |
+| 59 | A login launch steals focus or shows the overlay at sign-in | Embarrassing at boot | Fixed | Windows registers the Run entry with `--hidden`; macOS uses `wasOpenedAtLogin`. When `openAtLogin` is on, the overlay starts hidden and only the tray appears. Show hotkey, tray click or a second launch reveals it. The hidden-start decision has unit tests, and `--hidden` was smoke-tested on Windows. |
+| 60 | macOS rejects the login item or needs approval | Toggle looks on but the app does not start | Accepted, needs hardware test | The OS owns login-item approval (System Settings > General > Login Items). Unsigned local DMGs and this path are not verified on Mac hardware here. |
+
 ## Still open
 
 - macOS capture, permissions, microphone (TCC), Keychain and notarization need a real Mac run before

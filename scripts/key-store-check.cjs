@@ -1,4 +1,5 @@
 // Self-check for the encrypted key store: npm run check:keys
+// Store only: it never imports the main process, so it cannot change OS login items.
 const { app } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -42,6 +43,25 @@ app
     await applyPatch({ clickThrough: false });
     assert((await publicSettings()).clickThrough === false, "click-through did not persist");
     assert(JSON.parse(fs.readFileSync(file, "utf8")).clickThrough === false, "click-through not on disk");
+
+    assert((await publicSettings()).openAtLogin === false, "open-at-login is on by default");
+    await applyPatch({ openAtLogin: true });
+    assert((await publicSettings()).openAtLogin === true, "open-at-login did not persist");
+    assert(JSON.parse(fs.readFileSync(file, "utf8")).openAtLogin === true, "open-at-login not on disk");
+    initSettings(file);
+    assert((await publicSettings()).openAtLogin === true, "open-at-login did not survive reload");
+    let rejectedLogin = false;
+    try {
+      await applyPatch({ openAtLogin: "yes" });
+    } catch {
+      rejectedLogin = true;
+    }
+    assert(rejectedLogin, "invalid open-at-login was accepted");
+    await applyPatch({ openAtLogin: false });
+    assert(
+      JSON.parse(fs.readFileSync(file, "utf8")).openAtLogin === false,
+      "open-at-login was not cleared",
+    );
 
     await applyPatch({ hotkeys: { listen: "shift+ctrl+k" } });
     assert(hotkeyConfig().listen === "Control+Shift+K", "hotkey did not normalize");
