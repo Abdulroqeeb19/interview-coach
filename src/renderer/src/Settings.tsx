@@ -665,8 +665,8 @@ export function Settings() {
             <h2 className="text-sm font-semibold text-white">Answer coach</h2>
             <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
               When the interviewer asks something, Groq turns the last few transcript lines into
-              three short bullets. Your CV is the main fact source; the background below fills in
-              anything the CV leaves out.
+              three short bullets. Your CV and background are the facts about you; public company,
+              role and industry facts can come from the web.
             </p>
           </div>
           <span
@@ -734,6 +734,25 @@ export function Settings() {
               ? `During a call press ${prettyAccelerator(answerKey)} to answer the latest question.`
               : "Set an Answer now hotkey below."}
           </p>
+        </div>
+
+        <div className="mt-4 flex items-center justify-between gap-6 border-t border-white/5 pt-4">
+          <div>
+            <p className="text-[13px]">Research public facts</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-zinc-500">
+              Let Groq search the web for current company, product and industry facts your CV cannot
+              cover. Queries are told to exclude your name, contact details, CV and background. Adds
+              a few seconds.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={view.webResearch}
+            disabled={busy}
+            onChange={(event) => update({ webResearch: event.target.checked })}
+            aria-label="Research public facts"
+            className="size-4 shrink-0 accent-[#7cffb2]"
+          />
         </div>
 
         {!view.hasGroqKey && (
@@ -1352,14 +1371,16 @@ export function Settings() {
         <p className="mt-2 text-[12.5px] leading-relaxed text-zinc-500">
           While listening, the audio your PC plays is streamed to Deepgram for transcription. When a
           question is detected or you press Answer now, the last few transcript lines and your saved
-          CV and background are sent to Groq for three bullets. Nothing is recorded to disk.
-          Transcripts and answers stay in memory and are cleared when you start a new session,
-          panic-hide, or quit. Your CV and background are stored on this PC in the app's settings file,
-          encrypted with the system credential store like the API keys. If sync is on, they are also
-          written to your chosen folder encrypted with your passphrase. Practice answers are held in
-          memory, sent to Deepgram for transcription and Groq for feedback, then only the transcript,
-          scores and improvement are stored encrypted on this PC; practice audio is never saved and
-          practice history is never synced.
+          CV and background are sent to Groq for three bullets. With research on, Groq can search the
+          web through Exa for public company and role facts; the app instructs it to keep queries to
+          public topics and out of your name, contact details, CV and background. Nothing is recorded
+          to disk. Transcripts and answers stay in memory and are cleared when you start a new
+          session, panic-hide, or quit. Your CV and background are stored on this PC in the app's
+          settings file, encrypted with the system credential store like the API keys. If sync is on,
+          they are also written to your chosen folder encrypted with your passphrase. Practice answers
+          are held in memory, sent to Deepgram for transcription and Groq for feedback, then only the
+          transcript, scores and improvement are stored encrypted on this PC; practice audio is never
+          saved and practice history is never synced.
         </p>
       </section>
 

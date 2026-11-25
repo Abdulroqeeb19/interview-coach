@@ -44,6 +44,13 @@ app
     assert((await publicSettings()).clickThrough === false, "click-through did not persist");
     assert(JSON.parse(fs.readFileSync(file, "utf8")).clickThrough === false, "click-through not on disk");
 
+    assert((await publicSettings()).webResearch === true, "web research is off by default");
+    await applyPatch({ webResearch: false });
+    assert((await publicSettings()).webResearch === false, "web research did not persist");
+    initSettings(file);
+    assert((await publicSettings()).webResearch === false, "web research did not survive reload");
+    await applyPatch({ webResearch: true });
+
     assert((await publicSettings()).openAtLogin === false, "open-at-login is on by default");
     await applyPatch({ openAtLogin: true });
     assert((await publicSettings()).openAtLogin === true, "open-at-login did not persist");

@@ -2,10 +2,10 @@
 
 Desktop overlay that listens to a video call, shows a live transcript, and streams three grounded
 answer bullets when the interviewer asks a question. Your imported CV is the primary fact source for
-those answers, and a practice mode records spoken answers for AI feedback. System audio is streamed to
-Deepgram while listening; the panel is excluded from screen shares. Windows is the tested target;
-macOS code and build config are included but still need a real Mac run before they can be called
-supported.
+your own experience; optional web research adds supported public company and role facts. A practice
+mode records spoken answers for AI feedback. System audio is streamed to Deepgram while listening; the
+panel is excluded from screen shares. Windows is the tested target; macOS code and build config are
+included but still need a real Mac run before they can be called supported.
 
 ## Run
 
@@ -94,13 +94,20 @@ up within five seconds.
 - When a final transcript line reads like a question, the app waits 900 ms for the rest of the
   sentence and sends the last few lines plus **Your CV** and **Your background** to Groq
   (`openai/gpt-oss-120b`, low reasoning effort).
-- Three short first-person bullets stream into the overlay in about 1.5 s. A newer question
-  supersedes an answer still in flight.
+- Three short first-person bullets stream into the overlay in about 1.5 s, or 3–4 s when web
+  research runs. A newer question supersedes an answer still in flight.
+- **Research public facts** is on by default in Answer coach. Groq can then search the web through
+  Exa for current company, product, role and industry facts the CV cannot cover. The prompt tells it
+  to search only public topics and never put your name, contact details, CV or background into a
+  query; turn the toggle off to keep answers strictly local-fact only. If Groq refuses the search
+  request, the app retries once without it.
 - Press **Answer now** (`Ctrl+Shift+Enter`) when question detection misses. It uses the latest
   transcript line, so it also works after the interviewer has finished speaking.
-- The prompt treats the transcript, CV and background as data and tells the model to use the CV as
-  the primary fact source and the background only as a fallback. If a fact is missing from both it
-  gives a framework answer instead of inventing experience.
+- The prompt treats the transcript, CV, background and search results as data. It uses the CV and
+  background for your experience and the web only for supported public facts; when a fact is missing
+  it gives a framework answer instead of inventing experience.
+- Bullets are written to be spoken: first person, contractions, plain words, one concrete detail
+  each, no resume phrases or source markers.
 - Preview the whole path from Settings with **Preview an answer**.
 
 ## Practice
@@ -159,10 +166,14 @@ artifacts must be built on macOS (`npm run package:mac`, DMG only).
   stopping capture. Audio from the gap is transcribed after it reconnects. If it lands on an error,
   start listening again.
 - **Answer says Groq rejected the key / rate limited** — check the Groq key in Settings, or wait a
-  few seconds and press Answer now. Listening keeps running.
+  few seconds and press Answer now. Web research uses more tokens, so a free-tier key can hit its
+  per-minute limit after a couple of searched answers; turn **Research public facts** off if that
+  keeps happening.
 - **Answers ignore your experience** — import or paste **Your CV**; its roles, projects and numbers
   are the primary facts. **Your background** only fills gaps. If both are empty the model answers
   with a generic framework.
+- **Answers miss a recent company fact** — check **Research public facts** is on. Small or private
+  companies may have little public coverage; the app will not invent it.
 - **Practice says no speech was found** — check the microphone is connected and allowed, then record
   again.
 - **CV import says no text was found** — a scanned PDF has no text layer. Paste the CV text instead.
@@ -187,8 +198,10 @@ artifacts must be built on macOS (`npm run package:mac`, DMG only).
   credential store (DPAPI on Windows, Keychain on macOS) in `%APPDATA%\interview-coach\settings.json`
   (`~/Library/Application Support/interview-coach` on macOS). A value from an older build that is not
   an encrypted blob is discarded, never read. Your CV and background are sent to Groq only when an
-  answer is generated. With sync on, they are also written to the chosen folder encrypted with your
-  sync passphrase. Practice audio is never saved, and practice history never leaves this PC.
+  answer is generated. With **Research public facts** on, Groq may send public search queries to Exa;
+  the app instructs it to keep your name, contact details, CV and background out of those queries.
+  With sync on, CV and background are also written to the chosen folder encrypted with your sync
+  passphrase. Practice audio is never saved, and practice history never leaves this PC.
 - macOS: the menu bar icon is a template image; hotkey defaults are the same `Ctrl+Shift+…` keys and
   can be rebound in Settings.
 - Check your employer's and the interviewer's rules before using live assistance.

@@ -19,6 +19,7 @@ type Stored = {
   keys: Partial<Record<KeyName, string>>;
   clickThrough: boolean;
   openAtLogin: boolean;
+  webResearch: boolean;
   overlay: { x: number | null; y: number | null };
   hotkeys: Partial<Record<HotkeyAction, string>>;
   profile: string;
@@ -36,6 +37,7 @@ const DEFAULTS: Stored = {
   keys: {},
   clickThrough: true,
   openAtLogin: false,
+  webResearch: true,
   overlay: { x: null, y: null },
   hotkeys: {},
   profile: "",
@@ -91,6 +93,7 @@ export function initSettings(filePath?: string): void {
       },
       clickThrough: typeof raw.clickThrough === "boolean" ? raw.clickThrough : DEFAULTS.clickThrough,
       openAtLogin: raw.openAtLogin === true,
+      webResearch: typeof raw.webResearch === "boolean" ? raw.webResearch : DEFAULTS.webResearch,
       overlay: { x: asNumberOrNull(overlay.x), y: asNumberOrNull(overlay.y) },
       hotkeys,
       profile: typeof raw.profile === "string" ? raw.profile : "",
@@ -187,6 +190,10 @@ export function openAtLoginEnabled(): boolean {
   return state.openAtLogin;
 }
 
+export function webResearchEnabled(): boolean {
+  return state.webResearch;
+}
+
 export function hotkeyConfig(): Record<HotkeyAction, string> {
   return { ...HOTKEY_DEFAULTS, ...state.hotkeys };
 }
@@ -228,6 +235,7 @@ export async function publicSettings(): Promise<PublicSettings> {
     hasGroqKey: groq.length > 0,
     clickThrough: state.clickThrough,
     openAtLogin: state.openAtLogin,
+    webResearch: state.webResearch,
     profile,
     cv,
   };
@@ -302,6 +310,12 @@ export async function applyPatch(patch: unknown): Promise<void> {
   if ("openAtLogin" in input) {
     if (typeof input.openAtLogin !== "boolean") throw new Error("Invalid open-at-login value.");
     state.openAtLogin = input.openAtLogin;
+    persist();
+  }
+
+  if ("webResearch" in input) {
+    if (typeof input.webResearch !== "boolean") throw new Error("Invalid web research value.");
+    state.webResearch = input.webResearch;
     persist();
   }
 

@@ -45,9 +45,10 @@ checked offline.
 
 ## 4. During the call
 
-- Questions are detected automatically after a 900 ms pause; three bullets stream in about 1.5 s. If
-  detection misses, press `Ctrl+Shift+Enter` — it uses the latest transcript line, so it still works
-  after the interviewer stops talking.
+- Questions are detected automatically after a 900 ms pause; three bullets stream in about 1.5 s, or
+  3–4 s when **Research public facts** searches the web. If detection misses, press
+  `Ctrl+Shift+Enter` — it uses the latest transcript line, so it still works after the interviewer
+  stops talking.
 - Treat bullets as **scaffolding, not a script**. Read the first one silently, then answer in your
   own words. Reading verbatim is the fastest way to sound unnatural.
 - Behavioral question → answer in STAR: situation, task, action, result. The bullets usually cover
@@ -60,12 +61,14 @@ checked offline.
 
 ## 5. Making the answers effective
 
-**CV is the ceiling on answer quality.** Write it as a fact bank, not prose:
+**CV is the ceiling on your own facts.** Write it as a fact bank, not prose:
 
 - One line per achievement: action + scope + tool + number. "Cut checkout failures 40% by adding
   idempotent retries to a four-person payments service" beats "responsible for reliability."
 - Include the exact stack, domain and seniority signals you want repeated back.
 - Keep it under 6,000 characters — that's the hard cap. Cut duties, keep outcomes.
+- Leave **Research public facts** on so the coach can add current, supported company and role detail
+  you could not fit in the CV. It will not invent experience you have not written down.
 - After any call where the answer felt generic, add the missing fact to the CV. That is the real
   improvement loop.
 
@@ -97,7 +100,8 @@ Practice is disabled while listening, so a live answer is never overwritten.
 - The passphrase is not recoverable. Lose it and you delete `interview-coach-sync.json` and start
   again.
 - What leaves the machine: system audio → Deepgram while listening; transcript + CV + background →
-  Groq when an answer is generated; practice audio → Deepgram once; practice transcript → Groq once.
+  Groq when an answer is generated; with research on, public search queries → Exa through Groq;
+  practice audio → Deepgram once; practice transcript → Groq once.
 - What stays: API keys, CV, background and practice history, encrypted at rest with DPAPI/Keychain.
   Practice audio is never written to disk.
 - Don't paste confidential employer material into the CV or background — it will be sent to Groq.
@@ -123,6 +127,7 @@ Practice is disabled while listening, so a live answer is never overwritten.
 | Deepgram 401 | Fresh key with credit |
 | Groq rejected / rate limited | Check key or wait and press Answer now; listening keeps running |
 | Answers ignore your experience | CV missing the fact, or both CV and background empty |
+| Answers miss a recent company fact | Research public facts off, or little public coverage |
 | Practice: no speech | Mic connected and allowed, then re-record |
 | CV import: no text | Scanned PDF; paste the text |
 | Trial ended | Paste a license; the check is offline |

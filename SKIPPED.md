@@ -11,6 +11,7 @@ can be faked.
 | Reconnect gap | Fixed | Socket queue drains in order before new audio; the reconnect gap buffer covers the whole retry window. |
 | Practice mode | Shipped with mic answers, AI scoring and encrypted history | A real Mac microphone-permission run. |
 | CV grounding | Shipped | OCR for scanned PDFs, only if users ask. |
+| Web research | Shipped with Groq browser search and a visible toggle | Search is public-fact only; no per-answer source list is shown. |
 | macOS support | Code, DMG packaging and CI done | A real Mac to verify capture, screen/microphone permissions and Keychain, then Developer ID signing and notarization. |
 | Billing | Offline trial and signed licenses shipped | Payment collection, refunds, receipts, tax and legal copy are manual. |
 | Cloud sync | Encrypted-folder sync shipped, now including the CV | A hosted backend only if accounts, revocation or device limits are wanted. |
@@ -165,8 +166,14 @@ file format can stay as the offline cache.
   characters, with a truncation notice on import.
 - The CV is encrypted in the settings file, sent to Groq only when an answer is generated, and
   included in encrypted folder sync. It never goes to Deepgram.
-- The prompt makes the CV the primary fact source and the background only a fallback. If neither
-  contains a fact, the model gives a truthful framework instead of inventing experience.
+- The prompt uses the CV and background for the candidate's experience and web results only for
+  supported public facts; if a fact is missing, the model gives a truthful framework instead of
+  inventing experience.
+- With **Research public facts** on, Groq's built-in `browser_search` (Exa-backed) covers current
+  company, product and industry facts. Streaming, tool events, latency and citation stripping were
+  verified against the live API; a 400 from the tool path retries once without tools.
+- The answer prompt is written for speech: first person, contractions, varied sentence length, one
+  concrete detail per bullet, no resume phrases or buzzwords.
 - Packaged Windows smoke tests imported a PDF, a DOCX and a 6,500-character TXT (capped to 6,000),
   then generated an answer that cited the saved CV facts.
 

@@ -16,6 +16,17 @@ export function formatCost(usd: number): string {
   return `$${usd.toFixed(3)}`;
 }
 
+/** Browser search returns content with citation markers that should not be read aloud. */
+export function cleanAnswerText(raw: string): string {
+  return raw
+    .replace(/【[^】]*】/g, "")
+    .replace(/\[\d+(?:[^\]]*)?\]/g, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/[ \t]+([.,!?])/g, "$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
 /** Groq returns "- " bullets; strip the marker so the UI can style its own. */
 export function answerLines(text: string): string[] {
   return text

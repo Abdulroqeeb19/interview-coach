@@ -9,6 +9,7 @@ export type PublicSettings = {
   hasGroqKey: boolean;
   clickThrough: boolean;
   openAtLogin: boolean;
+  webResearch: boolean;
   profile: string;
   cv: string;
 };
@@ -33,6 +34,7 @@ export type SettingsPatch = {
   groqKey?: string | null;
   clickThrough?: boolean;
   openAtLogin?: boolean;
+  webResearch?: boolean;
   hotkeys?: HotkeysPatch;
   profile?: string;
   cv?: string;

@@ -40,7 +40,7 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 20 | Renderer sends malformed audio/IPC | Crash or memory growth | Fixed | IPC sender must be the overlay; sample rate, error shape, chunk type and 1 MB cap are validated. |
 | 21 | Panic hide leaves transcript in memory | Someone else sees it | Fixed | Panic hide stops listening and clears the transcript immediately. |
 | 22 | Employer or call policy forbids assistance | Disciplinary risk | Accepted | Cannot be solved in code. README tells the user to check the rules before use. |
-| 23 | Model hallucination in generated answers | Wrong advice in a live call | Mitigated | The prompt uses the CV as the primary fact source and the background only as fallback, and falls back to a truthful framework when a fact is missing from both. Answers carry an `AI` label. No code can guarantee a model never invents; the candidate is told to add defensible numbers. |
+| 23 | Model hallucination in generated answers | Wrong advice in a live call | Mitigated | The prompt uses the CV and background for the candidate's experience and web results only for supported public facts, and falls back to a truthful framework when a fact is missing. Browser-search citation markers are stripped before display. Answers carry an `AI` label. No code can guarantee a model never invents; the candidate is told to add defensible numbers. |
 
 ## Build and distribution
 
@@ -59,9 +59,12 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 29 | Groq outage, rate limit or bad key | No bullets during a call | Mitigated | Errors are classified (`groq-key`, `groq-rate`, `groq-network`, `groq-timeout`) with a retry hint. Deepgram listening is independent and keeps running. |
 | 30 | Background profile is personal data | Privacy leak | Fixed | Encrypted with the system credential store like the keys; a legacy plaintext value is discarded, never read. `npm run check:keys` proves the file has no plaintext, the value round-trips, and the cap holds. It is sent to Groq only when an answer is generated. |
 | 31 | Audio lost during a reconnect gap | Missing words | Fixed | Capture stays alive and audio is held in memory for the full retry window, then flushed in order when the socket reopens. The limit is sized from the sample rate and the worst case (three retries plus three 10 s open timeouts, about 40 s), so no audio is dropped while a retry can still succeed. If the session gives up, capture stops. |
-| 32 | Answer latency exceeds interviewer patience | Awkward pause | Mitigated | Low reasoning effort, ~1.5 s first-token-to-finish measured. Answer now is available for a manual retry. |
+| 32 | Answer latency exceeds interviewer patience | Awkward pause | Mitigated | Low reasoning effort, ~1.5 s without research and ~3–4 s with browser search measured. The research path allows 20 s to first content and 45 s total before a retry hint. Answer now is available for a manual retry. |
 | 33 | Question detector false positive or negative | Answer at the wrong time, or no answer | Mitigated | Detector accepts question marks and common openers; `Ctrl+Shift+Enter` covers misses. Auto-answer waits 900 ms so split questions join. |
 | 34 | Reconnect duplicates or splits transcript text | Confusing transcript | Accepted | A new Deepgram session may split a sentence at the drop point; finals are appended once and never replayed. |
+| 61 | Web research sends a search query to Exa | Personal data leaves for a third party | Mitigated | Research is a visible toggle (on by default) and disclosed in Settings, README and GUIDE. The prompt confines queries to public topics and forbids the candidate's name, contact details, CV and background; this is model instruction, not a hard filter, so the user can turn it off. Browser search is also not HIPAA-covered on Groq. |
+| 62 | Browser search unsupported or rejected on the key or endpoint | No answers at all | Fixed | The request falls back once to the same prompt without tools when Groq returns 400; the answer still streams. A 429 stays a rate-limit error with a retry hint. |
+| 63 | Search citations read aloud as noise | Unusable bullets | Fixed | `cleanAnswer` strips `【…】` and `[n]` markers and the prompt forbids them, verified against a live browser-search response. |
 
 ## macOS
 
