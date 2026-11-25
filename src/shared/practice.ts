@@ -1,4 +1,4 @@
-import type { PracticeFeedback, PracticeSession } from "./types";
+import type { PracticeFeedback, PracticeScores, PracticeSession } from "./types";
 
 /** Common interview questions for rehearsal. */
 export const PRACTICE_QUESTIONS = [
@@ -17,6 +17,8 @@ export const PRACTICE_QUESTIONS = [
 /** Newest sessions are kept; older ones are dropped. */
 export const PRACTICE_HISTORY_LIMIT = 50;
 export const MAX_PRACTICE_ANSWER_CHARS = 4_000;
+export const MAX_PRACTICE_DURATION_MS = 60 * 60 * 1_000;
+export const PRACTICE_TREND_WINDOW = 5;
 
 const SCORE_KEYS = ["clarity", "structure", "evidence", "brevity"] as const;
 
@@ -64,6 +66,48 @@ export function averageScore(feedback: PracticeFeedback): number {
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
+function durationMs(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  return Math.min(MAX_PRACTICE_DURATION_MS, Math.max(0, Math.round(value)));
+}
+
+export type PracticeTrend = {
+  /** Sessions included in the current window. */
+  count: number;
+  /** Average score per axis across the current window. */
+  scores: PracticeScores;
+  /** Mean of the four axis averages. */
+  average: number;
+  /** Mean of the previous window, or null when there is not one yet. */
+  previousAverage: number | null;
+};
+
+/** Averages the newest sessions and the window before them so progress has a baseline. */
+export function practiceTrend(
+  sessions: PracticeSession[],
+  window = PRACTICE_TREND_WINDOW,
+): PracticeTrend | null {
+  if (!sessions.length) return null;
+  const size = Math.max(1, Math.floor(window));
+  const current = sessions.slice(0, size);
+  const previous = sessions.slice(size, size * 2);
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const axis = (key: keyof PracticeScores) =>
+    mean(current.map((session) => session.feedback.scores[key]));
+  const scores: PracticeScores = {
+    clarity: axis("clarity"),
+    structure: axis("structure"),
+    evidence: axis("evidence"),
+    brevity: axis("brevity"),
+  };
+  return {
+    count: current.length,
+    scores,
+    average: mean(Object.values(scores)),
+    previousAverage: previous.length ? mean(previous.map((session) => averageScore(session.feedback))) : null,
+  };
+}
+
 function sanitizeSession(input: unknown): PracticeSession | null {
   if (!input || typeof input !== "object") return null;
   const raw = input as Record<string, unknown>;
@@ -97,6 +141,7 @@ function sanitizeSession(input: unknown): PracticeSession | null {
     question: raw.question.trim().slice(0, 500),
     answer: raw.answer.trim().slice(0, MAX_PRACTICE_ANSWER_CHARS),
     feedback: parsed,
+    durationMs: durationMs(raw.durationMs),
     createdAt: raw.createdAt,
   };
 }

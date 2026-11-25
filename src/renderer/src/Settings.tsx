@@ -8,7 +8,7 @@ import type {
 } from "../../shared/types";
 import type { HotkeyAction } from "../../shared/hotkeys";
 import { MAX_CV_CHARS } from "../../shared/cv";
-import { averageScore, PRACTICE_QUESTIONS } from "../../shared/practice";
+import { averageScore, PRACTICE_QUESTIONS, practiceTrend } from "../../shared/practice";
 import { answerLines, deepgramCost, formatCost, formatElapsed } from "../../shared/format";
 
 function describe(error: unknown): string {
@@ -125,11 +125,11 @@ export function Settings() {
   }, [hotkeySignature]);
 
   useEffect(() => {
-    if (view?.listener.state !== "listening") return;
+    if (view?.listener.state !== "listening" && view?.practice.state !== "recording") return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
-  }, [view?.listener.state]);
+  }, [view?.listener.state, view?.practice.state]);
 
   async function update(patch: SettingsPatch, onDone?: () => void): Promise<void> {
     setBusy(true);
@@ -454,6 +454,13 @@ export function Settings() {
   const answer = view.answer;
   const practice = view.practice;
   const recording = practice.state === "recording";
+  const trend = practiceTrend(practiceHistory);
+  const weakest = trend
+    ? SCORE_LABELS.reduce(
+        (low, key) => (trend.scores[key] < trend.scores[low] ? key : low),
+        SCORE_LABELS[0],
+      )
+    : null;
   const practiceLabel =
     practice.state === "recording"
       ? "Recording…"
@@ -864,7 +871,9 @@ export function Settings() {
 
         {practice.state === "recording" && (
           <p className="mt-3 text-[12px] text-zinc-400">
-            Recording… speak your answer, then press Stop &amp; score.
+            Recording{" "}
+            {practice.startedAt ? formatElapsed(now - practice.startedAt) : ""}… speak your answer,
+            then press Stop &amp; score.
           </p>
         )}
         {practice.state === "transcribing" && (
@@ -894,7 +903,7 @@ export function Settings() {
         {practice.state === "done" && practice.session && (
           <div className="mt-3 rounded-lg border border-white/10 bg-black/30 px-3 py-2">
             <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">
-              Your answer
+              Your answer · {formatElapsed(practice.session.durationMs)}
             </p>
             <p className="mt-1 whitespace-pre-wrap text-[12.5px] leading-relaxed text-zinc-200">
               {practice.session.answer}
@@ -939,6 +948,18 @@ export function Settings() {
               </button>
             )}
           </div>
+          {trend ? (
+            <p className="mt-1 text-[11.5px] text-zinc-500">
+              Last {trend.count} {trend.count === 1 ? "session" : "sessions"}:{" "}
+              <span className="text-zinc-300">{trend.average.toFixed(1)}/5</span>
+              {trend.previousAverage !== null
+                ? ` (${trend.average - trend.previousAverage >= 0 ? "+" : ""}${(
+                    trend.average - trend.previousAverage
+                  ).toFixed(1)} vs earlier)`
+                : ""}{" "}
+              · weakest {weakest}
+            </p>
+          ) : null}
           {practiceHistory.length === 0 ? (
             <p className="mt-2 text-[11.5px] text-zinc-600">No sessions yet.</p>
           ) : (
@@ -952,8 +973,10 @@ export function Settings() {
                     <div className="min-w-0">
                       <p className="truncate text-[12.5px] text-zinc-200">{session.question}</p>
                       <p className="mt-0.5 text-[11px] text-zinc-500">
-                        {new Date(session.createdAt).toLocaleString()} · avg{" "}
-                        {averageScore(session.feedback).toFixed(1)}/5
+                        {new Date(session.createdAt).toLocaleString()}
+                        {session.durationMs > 0
+                          ? ` · ${formatElapsed(session.durationMs)}`
+                          : ""} · avg {averageScore(session.feedback).toFixed(1)}/5
                       </p>
                     </div>
                     <button

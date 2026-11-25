@@ -124,6 +124,7 @@ app
           scores: { clarity: 4, structure: 4, evidence: 3, brevity: 5 },
           improvement: "Add one number to the result.",
         },
+        durationMs: 30_000 + index,
         createdAt: 1_700_000_000_000 + index,
       });
     }
@@ -135,6 +136,7 @@ app
     initSettings(file);
     assert((await practiceHistory()).length === 50, "practice history did not survive reload");
     assert((await practiceHistory())[0].answer.includes("54"), "reloaded history lost the newest session");
+    assert((await practiceHistory())[0].durationMs === 30_054, "reloaded history lost the duration");
     const afterDelete = await deletePracticeSession("s54");
     assert(afterDelete.length === 49 && afterDelete[0].id === "s53", "practice session delete failed");
     await clearPracticeHistory();

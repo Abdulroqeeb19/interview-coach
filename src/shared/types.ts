@@ -88,6 +88,8 @@ export type PracticeSession = {
   question: string;
   answer: string;
   feedback: PracticeFeedback;
+  /** Recording length; 0 for sessions saved before durations were tracked. */
+  durationMs: number;
   createdAt: number;
 };
 

@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   averageScore,
   MAX_PRACTICE_ANSWER_CHARS,
+  MAX_PRACTICE_DURATION_MS,
   parsePracticeFeedback,
   PRACTICE_HISTORY_LIMIT,
+  practiceTrend,
   readTranscript,
   sanitizePracticeHistory,
 } from "./practice";
@@ -26,6 +28,7 @@ function session(id: string): PracticeSession {
       scores: { clarity: 4, structure: 4, evidence: 3, brevity: 5 },
       improvement: "Add one number.",
     },
+    durationMs: 42_000,
     createdAt: 1_700_000_000_000,
   };
 }
@@ -107,9 +110,55 @@ describe("sanitizePracticeHistory", () => {
     expect(sanitizePracticeHistory([long])[0]?.answer).toHaveLength(MAX_PRACTICE_ANSWER_CHARS);
   });
 
+  it("keeps a sane duration and defaults old sessions to zero", () => {
+    const old = { ...session("old") } as Record<string, unknown>;
+    delete old.durationMs;
+    const clamped = { ...session("clamped"), durationMs: MAX_PRACTICE_DURATION_MS + 10_000 };
+    const negative = { ...session("negative"), durationMs: -5 };
+    expect(sanitizePracticeHistory([old, clamped, negative]).map((item) => item.durationMs)).toEqual([
+      0,
+      MAX_PRACTICE_DURATION_MS,
+      0,
+    ]);
+  });
+
   it("returns an empty list for a non-array", () => {
     expect(sanitizePracticeHistory(null)).toEqual([]);
     expect(sanitizePracticeHistory({})).toEqual([]);
+  });
+});
+
+describe("practiceTrend", () => {
+  it("averages the newest window and compares it with the previous one", () => {
+    const strong = session("strong");
+    const recent = Array.from({ length: 5 }, (_, index) => ({
+      ...strong,
+      id: `recent-${index}`,
+      feedback: {
+        scores: { clarity: 5, structure: 4, evidence: 4, brevity: 5 },
+        improvement: "Keep it.",
+      },
+    }));
+    const earlier = Array.from({ length: 5 }, (_, index) => ({
+      ...strong,
+      id: `earlier-${index}`,
+      feedback: {
+        scores: { clarity: 3, structure: 3, evidence: 3, brevity: 3 },
+        improvement: "Add evidence.",
+      },
+    }));
+    const trend = practiceTrend([...recent, ...earlier]);
+    expect(trend?.count).toBe(5);
+    expect(trend?.scores).toEqual({ clarity: 5, structure: 4, evidence: 4, brevity: 5 });
+    expect(trend?.average).toBe(4.5);
+    expect(trend?.previousAverage).toBe(3);
+  });
+
+  it("has no baseline when only one window exists", () => {
+    const trend = practiceTrend([session("one")]);
+    expect(trend?.count).toBe(1);
+    expect(trend?.previousAverage).toBeNull();
+    expect(practiceTrend([])).toBeNull();
   });
 });
 

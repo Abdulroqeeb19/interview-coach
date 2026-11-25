@@ -113,6 +113,8 @@ improvement.
   Deepgram once, and never written to disk.
 - The transcript, scores and improvement are stored encrypted on this PC. The newest 50 sessions are
   kept; delete one or clear all from the same card. Practice history is never synced.
+- Each session records how long you spoke. History shows the length, a per-axis trend line for the
+  newest five sessions compared with the five before, and your weakest axis.
 - Scores are AI feedback, not a hiring prediction, and are labelled that way in the app.
 - **Suggest bullets** runs the question through the live answer coach without recording.
 - Practice needs both keys and is disabled while listening so a live answer is not overwritten.

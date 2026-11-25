@@ -85,7 +85,8 @@ Settings → **Practice**, one question at a time from the built-in ten:
 4. Target 4s. A 5 usually means polished, not necessarily better; the scores are one model's
    opinion, not a hiring prediction.
 5. Review older sessions in the history (newest 50, encrypted, local-only) to spot the same weakness
-   repeating. Delete sessions you don't need, or clear all.
+   repeating. Each row shows how long you spoke, and the trend line averages the newest five sessions
+   against the five before with your weakest axis. Delete sessions you don't need, or clear all.
 
 Practice is disabled while listening, so a live answer is never overwritten.
 

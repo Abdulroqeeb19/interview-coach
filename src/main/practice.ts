@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { parsePracticeFeedback, readTranscript } from "../shared/practice";
+import { parsePracticeFeedback, readTranscript, MAX_PRACTICE_DURATION_MS } from "../shared/practice";
 import type { ErrorInfo, PracticeFeedback, PracticeSession, PracticeStatus } from "../shared/types";
 import { isEntitled } from "./license";
 import { keyFor, savePracticeSession } from "./store";
@@ -339,6 +339,10 @@ export async function stopPractice(audio: Buffer, mimeType: string): Promise<Pra
   const asked = status.question;
   const startedAt = status.startedAt;
   const mime = (mimeType.split(";")[0] ?? "").trim().toLowerCase();
+  // Measure now so transcription and scoring time is not counted as answer length.
+  const durationMs = startedAt
+    ? Math.min(MAX_PRACTICE_DURATION_MS, Math.max(0, Date.now() - startedAt))
+    : 0;
 
   if (!audio.length) {
     return setError({
@@ -410,6 +414,7 @@ export async function stopPractice(audio: Buffer, mimeType: string): Promise<Pra
     question: asked,
     answer: transcript,
     feedback,
+    durationMs,
     createdAt: Date.now(),
   };
 
