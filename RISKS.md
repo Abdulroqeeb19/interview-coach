@@ -134,6 +134,8 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 
 - macOS capture, permissions, microphone (TCC), Keychain and notarization need a real Mac run before
   macOS is called supported.
+- The overlay is a fixed 460×260 panel that remembers its position. Opacity, text size and resize
+  controls are not built; the three-bullet layout fits at the current size.
 - Scanned PDFs still need OCR; pasting the text is the supported path.
 - Practice scores are one model's opinion; there is no calibration against human interviewers.
 - Payment collection, refunds, tax and receipts are manual. The app only verifies signed keys.
