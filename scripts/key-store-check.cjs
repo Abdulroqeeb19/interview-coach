@@ -51,6 +51,20 @@ app
     assert((await publicSettings()).webResearch === false, "web research did not survive reload");
     await applyPatch({ webResearch: true });
 
+    await applyPatch({
+      customQuestions: ["  Walk me through a migration. ", "Walk me through a migration.", ""],
+    });
+    assert(
+      JSON.stringify((await publicSettings()).customQuestions) ===
+        JSON.stringify(["Walk me through a migration."]),
+      "custom practice questions did not round-trip",
+    );
+    initSettings(file);
+    assert(
+      (await publicSettings()).customQuestions[0] === "Walk me through a migration.",
+      "custom practice questions did not survive reload",
+    );
+
     assert((await publicSettings()).openAtLogin === false, "open-at-login is on by default");
     await applyPatch({ openAtLogin: true });
     assert((await publicSettings()).openAtLogin === true, "open-at-login did not persist");

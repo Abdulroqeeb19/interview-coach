@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   desktopCapturer,
   globalShortcut,
   ipcMain,
@@ -289,6 +290,12 @@ function sanitizeError(raw: unknown): ErrorInfo {
 
 function registerIpc(): void {
   ipcMain.handle("settings:get", () => settingsView());
+
+  // Support snapshot; the renderer builds the text and this only copies it.
+  ipcMain.handle("clipboard:write", (_event, text: unknown) => {
+    if (typeof text !== "string" || !text) throw new Error("Invalid clipboard text.");
+    clipboard.writeText(text.slice(0, 50_000));
+  });
 
   ipcMain.handle("cv:import", () => importCv());
 

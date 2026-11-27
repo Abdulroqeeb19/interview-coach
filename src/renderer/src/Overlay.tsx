@@ -19,6 +19,7 @@ const EMPTY_ANSWER: AnswerStatus = {
   text: "",
   error: null,
   startedAt: null,
+  sources: [],
 };
 
 const pretty = (accelerator: string) => accelerator.replace("Control", "Ctrl");
@@ -151,17 +152,24 @@ export function Overlay() {
               ) : answer.state === "thinking" ? (
                 <p className="text-[12px] text-zinc-500">Thinking…</p>
               ) : (
-                <div className="space-y-1 overflow-hidden">
-                  {bullets.map((line, index) => (
-                    <p
-                      key={`${index}-${line.slice(0, 16)}`}
-                      className="flex gap-1.5 text-[13px] leading-snug text-zinc-100"
-                    >
-                      <span className="shrink-0 text-[#7cffb2]">•</span>
-                      <span>{line}</span>
+                <>
+                  <div className="space-y-1 overflow-hidden">
+                    {bullets.map((line, index) => (
+                      <p
+                        key={`${index}-${line.slice(0, 16)}`}
+                        className="flex gap-1.5 text-[13px] leading-snug text-zinc-100"
+                      >
+                        <span className="shrink-0 text-[#7cffb2]">•</span>
+                        <span>{line}</span>
+                      </p>
+                    ))}
+                  </div>
+                  {answer.sources.length > 0 && (
+                    <p className="truncate text-[9.5px] leading-tight text-zinc-600">
+                      Web results: {answer.sources.join(" · ")}
                     </p>
-                  ))}
-                </div>
+                  )}
+                </>
               )}
             </div>
           ) : status.error ? (

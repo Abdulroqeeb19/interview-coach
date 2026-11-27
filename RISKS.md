@@ -122,10 +122,19 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 59 | A login launch steals focus or shows the overlay at sign-in | Embarrassing at boot | Fixed | Windows registers the Run entry with `--hidden`; macOS uses `wasOpenedAtLogin`. When `openAtLogin` is on, the overlay starts hidden and only the tray appears. Show hotkey, tray click or a second launch reveals it. The hidden-start decision has unit tests, and `--hidden` was smoke-tested on Windows. |
 | 60 | macOS rejects the login item or needs approval | Toggle looks on but the app does not start | Accepted, needs hardware test | The OS owns login-item approval (System Settings > General > Login Items). Unsigned local DMGs and this path are not verified on Mac hardware here. |
 
+## Answers and practice questions
+
+| # | Risk | Impact | Status | What was done |
+|---|---|---|---|---|
+| 61 | Search-result domains under an answer are wrong or stale | User repeats a bad fact | Accepted | Domains come from Groq's browse result list, de-duplicated and capped at four. Links are not clickable in the overlay, so nothing opens mid-call. If the marker format changes, the line is simply absent; the answer text is never altered. |
+| 62 | Added practice questions grow or contain junk | Disk growth, odd picker entries | Fixed | Trimmed and collapsed to 200 characters, capped at 20, de-duplicated and built-ins dropped. Stored as plain settings on this PC, never synced. Deleting a question keeps its past sessions. |
+| 63 | Copied diagnostics leak personal data | Privacy | Mitigated | Built from the app version, platform, key-presence flags, option flags and error codes only. No keys, CV, background, custom questions, transcripts, answers or folder paths; main caps the copy at 50 KB. |
+
 ## Still open
 
 - macOS capture, permissions, microphone (TCC), Keychain and notarization need a real Mac run before
   macOS is called supported.
+- Scanned PDFs still need OCR; pasting the text is the supported path.
 - Practice scores are one model's opinion; there is no calibration against human interviewers.
 - Payment collection, refunds, tax and receipts are manual. The app only verifies signed keys.
 - Licenses are not bound to a device or revocable offline. Revocation needs a server.

@@ -8,7 +8,13 @@ import type {
 } from "../../shared/types";
 import type { HotkeyAction } from "../../shared/hotkeys";
 import { MAX_CV_CHARS } from "../../shared/cv";
-import { averageScore, PRACTICE_QUESTIONS, practiceTrend } from "../../shared/practice";
+import {
+  MAX_CUSTOM_QUESTIONS,
+  MAX_PRACTICE_QUESTION_CHARS,
+  averageScore,
+  PRACTICE_QUESTIONS,
+  practiceTrend,
+} from "../../shared/practice";
 import { answerLines, deepgramCost, formatCost, formatElapsed } from "../../shared/format";
 
 function describe(error: unknown): string {
@@ -43,6 +49,7 @@ export function Settings() {
   const [testResult, setTestResult] = useState<AudioTestResult | null>(null);
   const [hotkeyDraft, setHotkeyDraft] = useState<Record<HotkeyAction, string> | null>(null);
   const [profileDraft, setProfileDraft] = useState<string | null>(null);
+  const [customQuestionsDraft, setCustomQuestionsDraft] = useState<string | null>(null);
   const [cvDraft, setCvDraft] = useState<string | null>(null);
   const [cvBusy, setCvBusy] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -70,6 +77,7 @@ export function Settings() {
           setView(next);
           setProfileDraft(next.profile);
           setCvDraft(next.cv);
+          setCustomQuestionsDraft(next.customQuestions.join("\n"));
         }
       })
       .catch((error: unknown) => {
@@ -92,6 +100,7 @@ export function Settings() {
       setView(next);
       setProfileDraft(next.profile);
       setCvDraft(next.cv);
+      setCustomQuestionsDraft(next.customQuestions.join("\n"));
     });
     const offPractice = window.api.onPracticeStatus((practice) => {
       setView((current) => (current ? { ...current, practice } : current));
@@ -123,6 +132,12 @@ export function Settings() {
     for (const hotkey of view.hotkeys) draft[hotkey.action] = hotkey.accelerator;
     setHotkeyDraft(draft);
   }, [hotkeySignature]);
+
+  useEffect(() => {
+    if (!view) return;
+    if ([...view.customQuestions, ...PRACTICE_QUESTIONS].includes(practiceQuestion)) return;
+    setPracticeQuestion(view.customQuestions[0] ?? PRACTICE_QUESTIONS[0]);
+  }, [view?.customQuestions, practiceQuestion]);
 
   useEffect(() => {
     if (view?.listener.state !== "listening" && view?.practice.state !== "recording") return;
@@ -253,6 +268,49 @@ export function Settings() {
     } finally {
       setPreviewing(false);
     }
+  }
+
+  async function copyDiagnostics() {
+    if (!view) return;
+    const snapshot = {
+      copiedAt: new Date().toISOString(),
+      app: { version: view.version, platform: navigator.platform, agent: navigator.userAgent },
+      keys: { deepgram: view.hasDeepgramKey, groq: view.hasGroqKey },
+      flags: {
+        webResearch: view.webResearch,
+        clickThrough: view.clickThrough,
+        openAtLogin: view.openAtLogin,
+        customQuestions: view.customQuestions.length,
+      },
+      overlayVisible: view.overlayVisible,
+      license: view.license.state,
+      sync: { enabled: view.sync.enabled, state: view.sync.state, error: Boolean(view.sync.error) },
+      listener: {
+        state: view.listener.state,
+        reconnecting: view.listener.reconnecting,
+        error: view.listener.error?.code ?? null,
+      },
+      answer: {
+        state: view.answer.state,
+        error: view.answer.error?.code ?? null,
+        sources: view.answer.sources.length,
+      },
+      practice: { state: view.practice.state, error: view.practice.error?.code ?? null },
+      hotkeys: view.hotkeys.map((hotkey) => `${hotkey.action}:${hotkey.ok ? "ok" : "unavailable"}`),
+    };
+    try {
+      await window.api.copyText(JSON.stringify(snapshot, null, 2));
+      setNotice({ kind: "ok", text: "Diagnostics copied. Paste them into your support message." });
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    }
+  }
+
+  async function saveQuestions(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await update({ customQuestions: (customQuestionsDraft ?? "").split("\n") }, () =>
+      setCustomQuestionsDraft(null),
+    );
   }
 
   async function askPractice() {
@@ -784,14 +842,21 @@ export function Settings() {
             ) : answer.state === "thinking" ? (
               <p className="mt-1 text-[12px] text-zinc-500">Thinking…</p>
             ) : (
-              <ul className="mt-1 space-y-1">
-                {bullets.map((line, index) => (
-                  <li key={`${index}-${line.slice(0, 16)}`} className="flex gap-2 text-[12.5px] leading-relaxed text-zinc-200">
-                    <span className="shrink-0 text-[#7cffb2]">•</span>
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="mt-1 space-y-1">
+                  {bullets.map((line, index) => (
+                    <li key={`${index}-${line.slice(0, 16)}`} className="flex gap-2 text-[12.5px] leading-relaxed text-zinc-200">
+                      <span className="shrink-0 text-[#7cffb2]">•</span>
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+                {answer.sources.length > 0 && (
+                  <p className="mt-1 text-[11px] text-zinc-600">
+                    Web results: {answer.sources.join(" · ")}
+                  </p>
+                )}
+              </>
             )}
           </div>
         )}
@@ -830,11 +895,22 @@ export function Settings() {
             aria-label="Practice question"
             className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[12px] outline-none focus:border-[#7cffb2]/60 disabled:opacity-50"
           >
-            {PRACTICE_QUESTIONS.map((question) => (
-              <option key={question} value={question}>
-                {question}
-              </option>
-            ))}
+            {view.customQuestions.length > 0 && (
+              <optgroup label="Your questions">
+                {view.customQuestions.map((question) => (
+                  <option key={question} value={question}>
+                    {question}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Common questions">
+              {PRACTICE_QUESTIONS.map((question) => (
+                <option key={question} value={question}>
+                  {question}
+                </option>
+              ))}
+            </optgroup>
           </select>
           <button
             type="button"
@@ -887,6 +963,35 @@ export function Settings() {
           The microphone is used only while recording. Audio is held in memory, sent to Deepgram
           once for transcription, and never written to disk.
         </p>
+
+        <form className="mt-3 space-y-2 border-t border-white/5 pt-3" onSubmit={saveQuestions}>
+          <label htmlFor="custom-questions" className="text-[12.5px] font-medium">
+            Your questions
+          </label>
+          <textarea
+            id="custom-questions"
+            rows={3}
+            value={customQuestionsDraft ?? view.customQuestions.join("\n")}
+            disabled={busy}
+            spellCheck={false}
+            onChange={(event) => setCustomQuestionsDraft(event.target.value)}
+            placeholder={"One per line. Example:\nWalk me through a payments migration you led."}
+            className="w-full resize-y rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-[12.5px] leading-relaxed outline-none placeholder:text-zinc-600 focus:border-[#7cffb2]/60 disabled:opacity-50"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-zinc-600">
+              Up to {MAX_CUSTOM_QUESTIONS}, {MAX_PRACTICE_QUESTION_CHARS} characters each · stored
+              on this PC only
+            </p>
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+            >
+              Save questions
+            </button>
+          </div>
+        </form>
 
         {practice.state === "recording" && (
           <p className="mt-3 text-[12px] text-zinc-400">
@@ -1382,6 +1487,23 @@ export function Settings() {
           transcript, scores and improvement are stored encrypted on this PC; practice audio is never
           saved and practice history is never synced.
         </p>
+      </section>
+
+      <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+        <h2 className="text-sm font-semibold text-white">Support</h2>
+        <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
+          Copy a snapshot of the app version, platform, key presence, settings flags and error
+          codes. It never includes keys, your CV, background, practice questions, transcripts or
+          answers.
+        </p>
+        <button
+          type="button"
+          onClick={copyDiagnostics}
+          disabled={busy}
+          className="mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+        >
+          Copy diagnostics
+        </button>
       </section>
 
       <footer className="mt-auto flex items-center justify-between text-[11px] text-zinc-600">

@@ -79,7 +79,7 @@ example, one result, stop. The model can only give you material; pacing and eye 
 
 ## 6. Practice loop that actually moves scores
 
-Settings → **Practice**, one question at a time from the built-in ten:
+Settings → **Practice**, one question at a time from the built-in ten or questions you add:
 
 1. Record a 60–90 second answer and stop.
 2. Read the transcript first — it exposes filler and rambling better than the scores do.
@@ -103,7 +103,8 @@ Practice is disabled while listening, so a live answer is never overwritten.
   Groq when an answer is generated; with research on, public search queries → Exa through Groq;
   practice audio → Deepgram once; practice transcript → Groq once.
 - What stays: API keys, CV, background and practice history, encrypted at rest with DPAPI/Keychain.
-  Practice audio is never written to disk.
+  Practice audio is never written to disk. Practice questions you add are plain settings on this PC
+  and are not synced.
 - Don't paste confidential employer material into the CV or background — it will be sent to Groq.
 
 ## 8. Limits and don'ts
@@ -131,6 +132,7 @@ Practice is disabled while listening, so a live answer is never overwritten.
 | Practice: no speech | Mic connected and allowed, then re-record |
 | CV import: no text | Scanned PDF; paste the text |
 | Trial ended | Paste a license; the check is offline |
+| Reporting a bug | Settings → Support → Copy diagnostics (no keys or personal text) |
 
 ## Related docs
 

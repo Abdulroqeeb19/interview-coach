@@ -19,6 +19,24 @@ export const PRACTICE_HISTORY_LIMIT = 50;
 export const MAX_PRACTICE_ANSWER_CHARS = 4_000;
 export const MAX_PRACTICE_DURATION_MS = 60 * 60 * 1_000;
 export const PRACTICE_TREND_WINDOW = 5;
+export const MAX_CUSTOM_QUESTIONS = 20;
+export const MAX_PRACTICE_QUESTION_CHARS = 200;
+
+const BUILT_IN_QUESTIONS = new Set<string>(PRACTICE_QUESTIONS);
+
+/** Keeps user-added questions short, unique, and clear of the built-in list. */
+export function sanitizeCustomQuestions(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const out: string[] = [];
+  for (const entry of input) {
+    if (typeof entry !== "string") continue;
+    const question = entry.trim().replace(/\s+/g, " ").slice(0, MAX_PRACTICE_QUESTION_CHARS);
+    if (!question || out.includes(question) || BUILT_IN_QUESTIONS.has(question)) continue;
+    out.push(question);
+    if (out.length >= MAX_CUSTOM_QUESTIONS) break;
+  }
+  return out;
+}
 
 const SCORE_KEYS = ["clarity", "structure", "evidence", "brevity"] as const;
 

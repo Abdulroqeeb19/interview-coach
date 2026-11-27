@@ -30,6 +30,7 @@ const api: Api = {
   enableSync: (folder, passphrase) => ipcRenderer.invoke("sync:enable", folder, passphrase),
   disableSync: () => ipcRenderer.invoke("sync:disable"),
   syncNow: () => ipcRenderer.invoke("sync:now"),
+  copyText: (text) => ipcRenderer.invoke("clipboard:write", text),
   testAudio: () => ipcRenderer.invoke("audio:test"),
   captureReady: () => ipcRenderer.send("capture:ready"),
   captureStarted: (sampleRate) => ipcRenderer.send("capture:started", sampleRate),

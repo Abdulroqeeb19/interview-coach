@@ -94,8 +94,9 @@ up within five seconds.
 - When a final transcript line reads like a question, the app waits 900 ms for the rest of the
   sentence and sends the last few lines plus **Your CV** and **Your background** to Groq
   (`openai/gpt-oss-120b`, low reasoning effort).
-- Three short first-person bullets stream into the overlay in about 1.5 s, or 3–4 s when web
-  research runs. A newer question supersedes an answer still in flight.
+- Three short first-person bullets stream into the overlay in about 1.5 s, or 3-4 s when web
+  research runs. A newer question supersedes an answer still in flight. When search was used, the
+  overlay and the Settings preview show up to four search-result domains under the bullets.
 - **Research public facts** is on by default in Answer coach. Groq can then search the web through
   Exa for current company, product, role and industry facts the CV cannot cover. The prompt tells it
   to search only public topics and never put your name, contact details, CV or background into a
@@ -113,8 +114,9 @@ up within five seconds.
 ## Practice
 
 Settings → **Practice** records one spoken answer to a common interview question, transcribes it with
-Deepgram, then asks Groq for a 1–5 score on clarity, structure, evidence and brevity plus one concrete
-improvement.
+Deepgram, then asks Groq for a 1-5 score on clarity, structure, evidence and brevity plus one concrete
+improvement. Add your own questions above the picker (one per line, up to 20); they sit beside the
+built-in ten and stay on this PC.
 
 - The microphone is used only while **Record answer** is active. Audio is held in memory, sent to
   Deepgram once, and never written to disk.
@@ -185,6 +187,9 @@ artifacts must be built on macOS (`npm run package:mac`, DMG only).
   file. Use the original passphrase, or delete `interview-coach-sync.json` and turn sync on again.
 - **Sync stays on "Error"** — check the cloud folder still exists and the drive is signed in. Sync
   retries every five seconds and never deletes the folder copy.
+- **Reporting a problem** — Settings → Support → **Copy diagnostics** copies the app version,
+  platform, key presence and error codes. It never includes keys, CV, background, questions,
+  transcripts, answers or folder paths.
 - npm 11 may skip Electron's install script. If `node_modules\electron\dist\electron.exe` is missing:
   `$env:ELECTRON_MIRROR='https://npmmirror.com/mirrors/electron/'; node node_modules/electron/install.js`
 - Packaging downloads NSIS tooling from GitHub. If it stalls:
@@ -201,7 +206,8 @@ artifacts must be built on macOS (`npm run package:mac`, DMG only).
   answer is generated. With **Research public facts** on, Groq may send public search queries to Exa;
   the app instructs it to keep your name, contact details, CV and background out of those queries.
   With sync on, CV and background are also written to the chosen folder encrypted with your sync
-  passphrase. Practice audio is never saved, and practice history never leaves this PC.
+  passphrase. Practice audio is never saved, and practice history never leaves this PC. Practice
+  questions you add are plain settings on this PC and are not synced.
 - macOS: the menu bar icon is a template image; hotkey defaults are the same `Ctrl+Shift+…` keys and
   can be rebound in Settings.
 - Check your employer's and the interviewer's rules before using live assistance.

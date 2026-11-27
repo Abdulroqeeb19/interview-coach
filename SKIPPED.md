@@ -9,9 +9,9 @@ can be faked.
 | Feature | Status | What is still needed |
 |---|---|---|
 | Reconnect gap | Fixed | Socket queue drains in order before new audio; the reconnect gap buffer covers the whole retry window. |
-| Practice mode | Shipped with mic answers, AI scoring and encrypted history | A real Mac microphone-permission run. |
 | CV grounding | Shipped | OCR for scanned PDFs, only if users ask. |
-| Web research | Shipped with Groq browser search and a visible toggle | Search is public-fact only; no per-answer source list is shown. |
+| Web research | Shipped with Groq browser search, a visible toggle and source domains under the answer | Search is public-fact only and the source list is unlinked text. |
+| Practice | Shipped with mic answers, AI scoring, encrypted history and your own questions | A real Mac microphone-permission run. |
 | macOS support | Code, DMG packaging and CI done | A real Mac to verify capture, screen/microphone permissions and Keychain, then Developer ID signing and notarization. |
 | Billing | Offline trial and signed licenses shipped | Payment collection, refunds, receipts, tax and legal copy are manual. |
 | Cloud sync | Encrypted-folder sync shipped, now including the CV | A hosted backend only if accounts, revocation or device limits are wanted. |
@@ -171,7 +171,8 @@ file format can stay as the offline cache.
   inventing experience.
 - With **Research public facts** on, Groq's built-in `browser_search` (Exa-backed) covers current
   company, product and industry facts. Streaming, tool events, latency and citation stripping were
-  verified against the live API; a 400 from the tool path retries once without tools.
+  verified against the live API; a 400 from the tool path retries once without tools. Up to four
+  result domains are shown under the answer in the overlay and Settings.
 - The answer prompt is written for speech: first person, contractions, varied sentence length, one
   concrete detail per bullet, no resume phrases or buzzwords.
 - Packaged Windows smoke tests imported a PDF, a DOCX and a 6,500-character TXT (capped to 6,000),
@@ -205,12 +206,15 @@ transcript and AI feedback, and review the encrypted local history.
   evidence and brevity at 1–5 each, plus one concrete improvement.
 - Feedback is labelled "AI feedback, not a hiring prediction". Malformed Groq JSON becomes an honest
   error; no scores are invented.
-- The newest 50 sessions (question, transcript, scores, improvement, timestamp) are stored encrypted
-  in the settings file. Delete-one and clear-all are in the same card; history is never synced.
+- The newest 50 sessions (question, transcript, scores, improvement, timestamp, duration) are stored
+  encrypted in the settings file. Delete-one and clear-all are in the same card; history is never
+  synced.
+- Your own practice questions can be added beside the built-in ten: up to 20 lines, 200 characters
+  each, trimmed and de-duplicated. They are plain settings on this PC and are not synced.
 - Practice is disabled while listening, so a live answer is not overwritten.
-- `practice.test.ts` covers feedback parsing, history sanitizing and transcript reading;
-  `npm run check:keys` proves encryption, the 50-session cap, reload, delete and clear. A packaged
-  Windows run produced a real transcript and scores.
+- `practice.test.ts` covers feedback parsing, history sanitizing, question sanitizing and transcript
+  reading; `npm run check:keys` proves encryption, the 50-session cap, reload, delete, clear and
+  custom-question persistence. A packaged Windows run produced a real transcript and scores.
 
 **Challenges that remain**
 
@@ -218,7 +222,8 @@ transcript and AI feedback, and review the encrypted local history.
   hardware. `NSMicrophoneUsageDescription` ships in the bundle.
 - **Subjective scoring.** One model's opinion, uncalibrated against human interviewers. It is
   labelled as AI feedback, not a hiring prediction.
-- **Question bank is fixed.** No timer, follow-up questions or progress trend.
+- **Question bank can now grow.** Add your own questions; there is still no timer, follow-up
+  question or interview simulation.
 - **Answer length.** Recordings over 25 MB are rejected with a hint; there is no streaming upload.
 
 **Risks**

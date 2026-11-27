@@ -1,6 +1,6 @@
 import type { AnswerStatus, ErrorInfo } from "../shared/types";
 import { MAX_CV_CHARS } from "../shared/cv";
-import { cleanAnswerText } from "../shared/format";
+import { cleanAnswerText, extractSourceHosts } from "../shared/format";
 import { isEntitled } from "./license";
 import { cvText, keyFor, profileText, webResearchEnabled } from "./store";
 
@@ -37,6 +37,7 @@ const idle = (): AnswerStatus => ({
   text: "",
   error: null,
   startedAt: null,
+  sources: [],
 });
 
 let status = idle();
@@ -65,7 +66,10 @@ function push(next: AnswerStatus, force = false): AnswerStatus {
 }
 
 function setError(error: ErrorInfo, question = status.question): AnswerStatus {
-  return push({ state: "error", question, text: "", error, startedAt: status.startedAt }, true);
+  return push(
+    { state: "error", question, text: "", error, startedAt: status.startedAt, sources: [] },
+    true,
+  );
 }
 
 function clearTimers(): void {
@@ -167,7 +171,7 @@ export async function generateAnswer(question: string, context: string): Promise
   const research = webResearchEnabled();
   const startedAt = Date.now();
 
-  push({ state: "thinking", question: asked, text: "", error: null, startedAt }, true);
+  push({ state: "thinking", question: asked, text: "", error: null, startedAt, sources: [] }, true);
 
   const local = new AbortController();
   controller = local;
@@ -178,6 +182,7 @@ export async function generateAnswer(question: string, context: string): Promise
   totalTimer = setTimeout(() => local.abort("total"), research ? RESEARCH_TOTAL_MS : TOTAL_MS);
 
   let text = "";
+  const sources: string[] = [];
 
   try {
     const messages = [
@@ -263,10 +268,22 @@ export async function generateAnswer(question: string, context: string): Promise
         let delta = "";
         try {
           const parsed = JSON.parse(data) as {
-            choices?: Array<{ delta?: { content?: unknown } }>;
+            choices?: Array<{
+              delta?: { content?: unknown; executed_tools?: unknown };
+            }>;
           };
-          const content = parsed.choices?.[0]?.delta?.content;
+          const choice = parsed.choices?.[0]?.delta;
+          const content = choice?.content;
           if (typeof content === "string") delta = content;
+          if (Array.isArray(choice?.executed_tools)) {
+            for (const event of choice.executed_tools) {
+              const output = (event as { output?: unknown } | null)?.output;
+              if (typeof output !== "string") continue;
+              for (const host of extractSourceHosts(output)) {
+                if (sources.length < 4 && !sources.includes(host)) sources.push(host);
+              }
+            }
+          }
         } catch {
           // A partial or non-JSON SSE line is not fatal; the next chunk completes it.
           continue;
@@ -282,6 +299,7 @@ export async function generateAnswer(question: string, context: string): Promise
             text: cleanAnswerText(text),
             error: null,
             startedAt,
+            sources: [...sources],
           },
           false,
         );
@@ -300,7 +318,10 @@ export async function generateAnswer(question: string, context: string): Promise
         asked,
       );
     }
-    return push({ state: "ready", question: asked, text: answer, error: null, startedAt }, true);
+    return push(
+      { state: "ready", question: asked, text: answer, error: null, startedAt, sources: [...sources] },
+      true,
+    );
   } catch (error) {
     if (id !== requestId) return status;
     const reason = local.signal.reason;

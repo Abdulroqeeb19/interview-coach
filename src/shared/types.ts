@@ -10,6 +10,7 @@ export type PublicSettings = {
   clickThrough: boolean;
   openAtLogin: boolean;
   webResearch: boolean;
+  customQuestions: string[];
   profile: string;
   cv: string;
 };
@@ -35,6 +36,7 @@ export type SettingsPatch = {
   clickThrough?: boolean;
   openAtLogin?: boolean;
   webResearch?: boolean;
+  customQuestions?: string[];
   hotkeys?: HotkeysPatch;
   profile?: string;
   cv?: string;
@@ -65,6 +67,8 @@ export type AnswerStatus = {
   text: string;
   error: ErrorInfo | null;
   startedAt: number | null;
+  /** Hosts from web-search results, without duplicates; empty when research did not run. */
+  sources: string[];
 };
 
 export type AudioTestResult = {
@@ -149,6 +153,7 @@ export type Api = {
   enableSync(folder: string, passphrase: string): Promise<SyncStatus>;
   disableSync(): Promise<SyncStatus>;
   syncNow(): Promise<SyncStatus>;
+  copyText(text: string): Promise<void>;
   testAudio(): Promise<AudioTestResult>;
   captureReady(): void;
   captureStarted(sampleRate: number): void;

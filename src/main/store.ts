@@ -10,7 +10,7 @@ import {
 } from "../shared/hotkeys";
 import type { SyncPayload } from "../shared/sync";
 import { MAX_CV_CHARS } from "../shared/cv";
-import { sanitizePracticeHistory } from "../shared/practice";
+import { sanitizeCustomQuestions, sanitizePracticeHistory } from "../shared/practice";
 import type { KeyName, PracticeSession, PublicSettings } from "../shared/types";
 import { decrypt, encrypt, encryptionAvailable } from "./secrets";
 
@@ -20,6 +20,7 @@ type Stored = {
   clickThrough: boolean;
   openAtLogin: boolean;
   webResearch: boolean;
+  customQuestions: string[];
   overlay: { x: number | null; y: number | null };
   hotkeys: Partial<Record<HotkeyAction, string>>;
   profile: string;
@@ -38,6 +39,7 @@ const DEFAULTS: Stored = {
   clickThrough: true,
   openAtLogin: false,
   webResearch: true,
+  customQuestions: [],
   overlay: { x: null, y: null },
   hotkeys: {},
   profile: "",
@@ -94,6 +96,7 @@ export function initSettings(filePath?: string): void {
       clickThrough: typeof raw.clickThrough === "boolean" ? raw.clickThrough : DEFAULTS.clickThrough,
       openAtLogin: raw.openAtLogin === true,
       webResearch: typeof raw.webResearch === "boolean" ? raw.webResearch : DEFAULTS.webResearch,
+      customQuestions: sanitizeCustomQuestions(raw.customQuestions),
       overlay: { x: asNumberOrNull(overlay.x), y: asNumberOrNull(overlay.y) },
       hotkeys,
       profile: typeof raw.profile === "string" ? raw.profile : "",
@@ -236,6 +239,7 @@ export async function publicSettings(): Promise<PublicSettings> {
     clickThrough: state.clickThrough,
     openAtLogin: state.openAtLogin,
     webResearch: state.webResearch,
+    customQuestions: [...state.customQuestions],
     profile,
     cv,
   };
@@ -316,6 +320,11 @@ export async function applyPatch(patch: unknown): Promise<void> {
   if ("webResearch" in input) {
     if (typeof input.webResearch !== "boolean") throw new Error("Invalid web research value.");
     state.webResearch = input.webResearch;
+    persist();
+  }
+
+  if ("customQuestions" in input) {
+    state.customQuestions = sanitizeCustomQuestions(input.customQuestions);
     persist();
   }
 

@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   averageScore,
+  MAX_CUSTOM_QUESTIONS,
   MAX_PRACTICE_ANSWER_CHARS,
   MAX_PRACTICE_DURATION_MS,
+  MAX_PRACTICE_QUESTION_CHARS,
   parsePracticeFeedback,
   PRACTICE_HISTORY_LIMIT,
+  PRACTICE_QUESTIONS,
   practiceTrend,
   readTranscript,
+  sanitizeCustomQuestions,
   sanitizePracticeHistory,
 } from "./practice";
 import type { PracticeSession } from "./types";
@@ -159,6 +163,28 @@ describe("practiceTrend", () => {
     expect(trend?.count).toBe(1);
     expect(trend?.previousAverage).toBeNull();
     expect(practiceTrend([])).toBeNull();
+  });
+});
+
+describe("sanitizeCustomQuestions", () => {
+  it("trims, collapses whitespace and drops duplicates and built-ins", () => {
+    expect(
+      sanitizeCustomQuestions([
+        "  Walk me through   a migration. ",
+        "Walk me through a migration.",
+        PRACTICE_QUESTIONS[0],
+        "",
+        42,
+      ]),
+    ).toEqual(["Walk me through a migration."]);
+  });
+
+  it("caps the count and each question", () => {
+    const input = Array.from({ length: MAX_CUSTOM_QUESTIONS + 5 }, (_, index) => `Question ${index}`);
+    const questions = sanitizeCustomQuestions(input);
+    expect(questions).toHaveLength(MAX_CUSTOM_QUESTIONS);
+    expect(sanitizeCustomQuestions(["x".repeat(500)])[0]).toHaveLength(MAX_PRACTICE_QUESTION_CHARS);
+    expect(sanitizeCustomQuestions("not an array")).toEqual([]);
   });
 });
 

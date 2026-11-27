@@ -27,6 +27,21 @@ export function cleanAnswerText(raw: string): string {
     .trim();
 }
 
+/**
+ * Browser search lists results as `【id†title†host】`; the answer itself may cite them.
+ * Best effort: a different marker format simply yields no hosts.
+ */
+export function extractSourceHosts(text: string, limit = 4): string[] {
+  const hosts: string[] = [];
+  for (const match of text.matchAll(/【\d+†[^】\n]*†([^】†\n]+)】/g)) {
+    const host = (match[1] ?? "").trim().replace(/^www\./i, "").toLowerCase();
+    if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host) || hosts.includes(host)) continue;
+    hosts.push(host);
+    if (hosts.length >= limit) break;
+  }
+  return hosts;
+}
+
 /** Groq returns "- " bullets; strip the marker so the UI can style its own. */
 export function answerLines(text: string): string[] {
   return text
