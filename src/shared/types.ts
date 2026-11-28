@@ -4,6 +4,13 @@ import type { SyncStatus } from "./sync";
 
 export type KeyName = "deepgram" | "groq";
 
+export type OverlaySettings = {
+  opacity: number;
+  fontSize: number;
+  width: number;
+  height: number;
+};
+
 export type PublicSettings = {
   hasDeepgramKey: boolean;
   hasGroqKey: boolean;
@@ -13,6 +20,10 @@ export type PublicSettings = {
   customQuestions: string[];
   profile: string;
   cv: string;
+  overlayOpacity: number;
+  overlayFontSize: number;
+  overlayWidth: number;
+  overlayHeight: number;
 };
 
 export type CvImport = {
@@ -40,6 +51,10 @@ export type SettingsPatch = {
   hotkeys?: HotkeysPatch;
   profile?: string;
   cv?: string;
+  overlayOpacity?: number;
+  overlayFontSize?: number;
+  overlayWidth?: number;
+  overlayHeight?: number;
 };
 
 export type ErrorInfo = {

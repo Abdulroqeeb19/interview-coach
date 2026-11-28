@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { parsePracticeFeedback, readTranscript, MAX_PRACTICE_DURATION_MS } from "../shared/practice";
+import { addDeepgramVocabulary, DEEPGRAM_LANGUAGE } from "../shared/transcription";
 import type { ErrorInfo, PracticeFeedback, PracticeSession, PracticeStatus } from "../shared/types";
 import { isEntitled } from "./license";
 import { keyFor, savePracticeSession } from "./store";
@@ -143,10 +144,11 @@ async function transcribe(
   const timer = setTimeout(() => local.abort("timeout"), TRANSCRIBE_MS);
   const params = new URLSearchParams({
     model: "nova-3",
-    language: "en-US",
+    language: DEEPGRAM_LANGUAGE,
     smart_format: "true",
     punctuate: "true",
   });
+  addDeepgramVocabulary(params);
 
   try {
     const response = await fetch(`${DEEPGRAM_URL}?${params}`, {

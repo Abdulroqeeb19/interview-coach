@@ -20,16 +20,14 @@ background** is optional fallback context. A new install starts a 14-day trial.
 
 ## License and trial
 
-- The app starts with a 14-day trial from first launch. Listening, answers and practice need an
-  active trial or a license.
-- Licenses are Ed25519-signed keys checked on the machine; no account or server is involved. Paste
-  one under **License** in Settings.
-- The public key ships in the app. The private key is not in this repository: generate it once with
-  `node scripts/make-license-key.cjs <path>` and back it up, then issue keys with
-  `node scripts/issue-license.cjs <email> [days|lifetime] [private-key-path]`.
-- Rotating the keypair needs a new app build. Losing the private key means you cannot issue keys for
-  the shipped build.
-- Clock changes can extend a trial; there is no server to check against.
+- A new install starts with a 14-day trial. Listening, answers and practice need an active trial or
+  a license.
+- Buyers paste an `IC1.…` key under **License** in Settings. It is checked offline with an Ed25519
+  signature; there is no account, server or device registration.
+- Selling keys, pricing and the exact commands are in [LICENSING.md](LICENSING.md). Keep the private
+  key out of the repository and back it up; rotating it needs a new app build.
+- Clock changes can extend a trial, and one key works on any PC. Offline licensing cannot revoke a
+  key or bind it to a device.
 
 ## Startup
 
@@ -78,6 +76,12 @@ up within five seconds.
 
 - Captures the audio your PC plays (WASAPI loopback), never the microphone.
 - Audio is converted to 16-bit mono PCM in an audio worklet and streamed to Deepgram Nova-3.
+- Deepgram has no Nigerian-English locale. Live and practice use general English plus a fixed
+  vocabulary boost for AI, virtual-assistant and remote-work tools and terms (Zapier, HubSpot,
+  ChatGPT, prompt engineering, Paystack, NYSC, and similar). This improves accented speech and
+  jargon; it cannot remove an accent. No client-side noise filter is applied: Deepgram's guidance is
+  to send unaltered audio because suppression clips quiet and accented speech, and Nova-3 already
+  handles noisy, far-field calls.
 - The last few transcript lines stay in memory. They are cleared when a new session starts,
   panic-hide is used, or the app quits. Nothing is written to disk.
 - If the Deepgram socket drops, the app retries three times (1 s, 2 s, 4 s) without stopping the
@@ -113,10 +117,11 @@ up within five seconds.
 
 ## Practice
 
-Settings → **Practice** records one spoken answer to a common interview question, transcribes it with
-Deepgram, then asks Groq for a 1-5 score on clarity, structure, evidence and brevity plus one concrete
-improvement. Add your own questions above the picker (one per line, up to 20); they sit beside the
-built-in ten and stay on this PC.
+Settings → **Practice** records one spoken answer to a built-in question, including AI,
+virtual-assistant and remote-work prompts, transcribes it with Deepgram, then asks Groq for a 1-5
+score on clarity, structure, evidence and brevity plus one concrete improvement. Add your own
+questions above the picker (one per line, up to 20); they sit beside the built-in sixteen and stay on
+this PC. Practice uses the same accent and vocabulary settings as live listening.
 
 - The microphone is used only while **Record answer** is active. Audio is held in memory, sent to
   Deepgram once, and never written to disk.
@@ -197,8 +202,21 @@ artifacts must be built on macOS (`npm run package:mac`, DMG only).
 
 ## Notes
 
-- Overlay uses `setContentProtection` (Windows `WDA_EXCLUDEFROMCAPTURE`), so it is absent from
-  screen shares. It is not hidden from a camera pointed at the screen.
+- The overlay and the Settings window use `setContentProtection` (Windows
+  `WDA_EXCLUDEFROMCAPTURE`, macOS sharing exclusion), so both are absent from software screen shares
+  and recordings. The A/B capture test reports zero overlay pixels. This is the strongest OS-level
+  protection available, but it cannot hide the panel from a camera pointed at the screen, a hardware
+  capture card, a mirror-driver capture or remote-control software with kernel access. Verify once
+  inside the meeting app you actually use, and run the current installed build: older installers
+  predate the Settings-window protection. Panic hide (`Ctrl+Shift+X`) hides both windows, stops
+  listening and clears the transcript.
+- Overlay opacity, text size, width and height are under Settings → **Overlay**. Values are clamped
+  (10-100%, 8-24 px, 240-600 × 200-800 px), stored on this PC and not synced. Resizing keeps the
+  panel inside the current display.
+- There is no server, so the app cannot see an attacker's IP, ban an address, scan for malware or
+  detect a screen recorder. Those need a hosted service or OS-level antivirus and are not faked.
+  Local hardening is sandboxed renderers, denied navigation, encrypted keys and OS capture
+  exclusion. The installer is unsigned.
 - API keys, **Your CV**, **Your background** and practice history are encrypted with the system
   credential store (DPAPI on Windows, Keychain on macOS) in `%APPDATA%\interview-coach\settings.json`
   (`~/Library/Application Support/interview-coach` on macOS). A value from an older build that is not

@@ -12,6 +12,10 @@ can be faked.
 | CV grounding | Shipped | OCR for scanned PDFs, only if users ask. |
 | Web research | Shipped with Groq browser search, a visible toggle and source domains under the answer | Search is public-fact only and the source list is unlinked text. |
 | Practice | Shipped with mic answers, AI scoring, encrypted history and your own questions | A real Mac microphone-permission run. |
+| Overlay controls | Shipped opacity, text size, width and height, stored locally | A layout editor, multi-monitor auto-placement and per-question formatting. |
+| Accent and role coverage | General English, 42 keyterms and six AI/VA/remote practice questions | Deepgram publishes no Nigerian-English locale; residual accent errors remain. |
+| Screen-share hiding | Overlay and Settings use OS capture exclusion; panic hides both | Cameras, capture cards, mirror drivers and kernel remote control can still see the screen. |
+| Abuse response | Local hardening only | IP bans, malware scanning, anti-debugging and revocation need a server or OS antivirus and are not faked. |
 | macOS support | Code, DMG packaging and CI done | A real Mac to verify capture, screen/microphone permissions and Keychain, then Developer ID signing and notarization. |
 | Billing | Offline trial and signed licenses shipped | Payment collection, refunds, receipts, tax and legal copy are manual. |
 | Cloud sync | Encrypted-folder sync shipped, now including the CV | A hosted backend only if accounts, revocation or device limits are wanted. |
@@ -231,6 +235,51 @@ transcript and AI feedback, and review the encrypted local history.
 - False confidence from a toy score.
 - Privacy of spoken answers; Deepgram and Groq calls are required for the feature.
 - Scope creep into a full mock-interview product.
+
+## Overlay controls
+
+**What shipped**
+
+- Four persisted settings: opacity 0.1-1, text 8-24 px, width 240-600 and height 200-800.
+- Main applies native opacity and clamps the panel inside the current display; the overlay renderer
+  receives the font size over `settings:changed`.
+- Settings shows sliders. Releasing the pointer, an arrow key or blur saves; values are local and
+  excluded from folder sync.
+
+**Residual risk**
+
+- A very small or very transparent panel is unreadable; it is user-controlled and recoverable from
+  Settings.
+- Width and height are window bounds, not a reflow guarantee. Long bullets can still clip at the
+  smallest sizes.
+
+## Accent, noise and role coverage
+
+**What shipped**
+
+- Deepgram publishes no `en-NG` locale. Live and practice use general English (`en`) plus 42
+  keyterms covering AI, virtual-assistant and remote-work tools, Nigerian terms and common acronyms.
+- Six AI, virtual-assistant and remote-work questions joined the built-in practice list.
+- No client-side noise suppression. Deepgram's own guidance says suppression clips quiet and accented
+  speech; Nova-3 is chosen for noisy, far-field calls.
+
+**Residual risk**
+
+- Keyterm boosting can misfire on similar-sounding words. Terms are distinctive and unweighted.
+- No accent removal is claimed or possible; transcription errors remain possible on any accent.
+
+## Security requests not built
+
+- **IP banning.** A local app has no server and never sees an attacker's IP. Address bans also do not
+  stop the attacks that matter here. A hosted abuse service would be required.
+- **Malware sniffing.** The app is not an antivirus and does not scan other processes. Windows
+  Defender and SmartScreen own that surface.
+- **Anti-debugging or process hiding.** Security theatre; a determined user can patch an offline
+  Electron app. Code signing and server checks are the real levers, and signing is blocked on a
+  certificate.
+- **An undetectable guarantee.** OS capture exclusion hides the panel from standard screen shares and
+  recordings, not from cameras, capture cards, mirror drivers or kernel remote control. Marketing
+  must not claim otherwise.
 
 ## Reconnect gap
 

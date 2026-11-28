@@ -1,6 +1,6 @@
 import type { PracticeFeedback, PracticeScores, PracticeSession } from "./types";
 
-/** Common interview questions for rehearsal. */
+/** Common interview questions for rehearsal, including AI, virtual-assistant and remote roles. */
 export const PRACTICE_QUESTIONS = [
   "Tell me about yourself.",
   "Why do you want this role?",
@@ -12,6 +12,12 @@ export const PRACTICE_QUESTIONS = [
   "What is your biggest weakness?",
   "How do you handle ambiguous requirements?",
   "Why are you leaving your current role?",
+  "How do you keep an AI assistant accurate when it does not know the answer?",
+  "Walk me through how you would manage a founder's inbox and calendar.",
+  "How would you test a chatbot's answers before launch?",
+  "Describe how you would automate a repetitive weekly report.",
+  "How do you protect client data while working remotely?",
+  "Tell me about a time an automation failed during a live task.",
 ] as const;
 
 /** Newest sessions are kept; older ones are dropped. */

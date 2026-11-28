@@ -11,7 +11,7 @@ import {
 import type { SyncPayload } from "../shared/sync";
 import { MAX_CV_CHARS } from "../shared/cv";
 import { sanitizeCustomQuestions, sanitizePracticeHistory } from "../shared/practice";
-import type { KeyName, PracticeSession, PublicSettings } from "../shared/types";
+import type { KeyName, PracticeSession, PublicSettings, OverlaySettings } from "../shared/types";
 import { decrypt, encrypt, encryptionAvailable } from "./secrets";
 
 type Stored = {
@@ -22,6 +22,7 @@ type Stored = {
   webResearch: boolean;
   customQuestions: string[];
   overlay: { x: number | null; y: number | null };
+  overlaySettings: OverlaySettings;
   hotkeys: Partial<Record<HotkeyAction, string>>;
   profile: string;
   cv: string;
@@ -41,6 +42,7 @@ const DEFAULTS: Stored = {
   webResearch: true,
   customQuestions: [],
   overlay: { x: null, y: null },
+  overlaySettings: { opacity: 0.95, fontSize: 13, width: 460, height: 260 },
   hotkeys: {},
   profile: "",
   cv: "",
@@ -73,12 +75,31 @@ function resetCaches(): void {
 const asNumberOrNull = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? Math.round(value) : null;
 
+const asOverlaySettings = (value: unknown): OverlaySettings => {
+  if (!value || typeof value !== "object") return DEFAULTS.overlaySettings;
+  const input = value as Record<string, unknown>;
+  const opacity = typeof input.opacity === "number" && Number.isFinite(input.opacity)
+    ? Math.max(0.1, Math.min(1, input.opacity))
+    : DEFAULTS.overlaySettings.opacity;
+  const fontSize = typeof input.fontSize === "number" && Number.isFinite(input.fontSize)
+    ? Math.max(8, Math.min(24, Math.round(input.fontSize)))
+    : DEFAULTS.overlaySettings.fontSize;
+  const width = typeof input.width === "number" && Number.isFinite(input.width)
+    ? Math.max(240, Math.min(600, Math.round(input.width)))
+    : DEFAULTS.overlaySettings.width;
+  const height = typeof input.height === "number" && Number.isFinite(input.height)
+    ? Math.max(200, Math.min(800, Math.round(input.height)))
+    : DEFAULTS.overlaySettings.height;
+  return { opacity, fontSize, width, height };
+};
+
 export function initSettings(filePath?: string): void {
   file = filePath ?? path.join(app.getPath("userData"), "settings.json");
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
     const keys = (raw.keys ?? {}) as Record<string, unknown>;
     const overlay = (raw.overlay ?? {}) as Record<string, unknown>;
+    const overlaySettings = raw.overlaySettings;
     const savedHotkeys = (raw.hotkeys ?? {}) as Record<string, unknown>;
     const hotkeys: Partial<Record<HotkeyAction, string>> = {};
     for (const action of HOTKEY_ACTIONS) {
@@ -98,6 +119,7 @@ export function initSettings(filePath?: string): void {
       webResearch: typeof raw.webResearch === "boolean" ? raw.webResearch : DEFAULTS.webResearch,
       customQuestions: sanitizeCustomQuestions(raw.customQuestions),
       overlay: { x: asNumberOrNull(overlay.x), y: asNumberOrNull(overlay.y) },
+      overlaySettings: asOverlaySettings(overlaySettings),
       hotkeys,
       profile: typeof raw.profile === "string" ? raw.profile : "",
       cv: typeof raw.cv === "string" ? raw.cv : "",
@@ -242,6 +264,10 @@ export async function publicSettings(): Promise<PublicSettings> {
     customQuestions: [...state.customQuestions],
     profile,
     cv,
+    overlayOpacity: state.overlaySettings.opacity,
+    overlayFontSize: state.overlaySettings.fontSize,
+    overlayWidth: state.overlaySettings.width,
+    overlayHeight: state.overlaySettings.height,
   };
 }
 
@@ -356,6 +382,31 @@ export async function applyPatch(patch: unknown): Promise<void> {
     persist();
   }
 
+  if (
+    "overlayOpacity" in input ||
+    "overlayFontSize" in input ||
+    "overlayWidth" in input ||
+    "overlayHeight" in input
+  ) {
+    const opacity = "overlayOpacity" in input ? input.overlayOpacity : state.overlaySettings.opacity;
+    const fontSize = "overlayFontSize" in input ? input.overlayFontSize : state.overlaySettings.fontSize;
+    const width = "overlayWidth" in input ? input.overlayWidth : state.overlaySettings.width;
+    const height = "overlayHeight" in input ? input.overlayHeight : state.overlaySettings.height;
+
+    if (typeof opacity !== "number" || !Number.isFinite(opacity)) throw new Error("Invalid overlay opacity.");
+    if (typeof fontSize !== "number" || !Number.isFinite(fontSize)) throw new Error("Invalid overlay font size.");
+    if (typeof width !== "number" || !Number.isFinite(width)) throw new Error("Invalid overlay width.");
+    if (typeof height !== "number" || !Number.isFinite(height)) throw new Error("Invalid overlay height.");
+
+    state.overlaySettings = {
+      opacity: Math.max(0.1, Math.min(1, opacity)),
+      fontSize: Math.max(8, Math.min(24, Math.round(fontSize))),
+      width: Math.max(240, Math.min(600, Math.round(width))),
+      height: Math.max(200, Math.min(800, Math.round(height))),
+    };
+    persist();
+  }
+
   if ("hotkeys" in input || "profile" in input || "cv" in input) {
     state.syncDirty = true;
     persist();
@@ -374,6 +425,10 @@ export function saveOverlayPosition(x: number, y: number): void {
   } catch (error) {
     console.warn("[settings] could not save overlay position", error);
   }
+}
+
+export function overlaySettings(): OverlaySettings {
+  return { ...state.overlaySettings };
 }
 
 export function licenseToken(): string {

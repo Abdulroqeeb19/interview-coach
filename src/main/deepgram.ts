@@ -1,4 +1,5 @@
 import WebSocket from "ws";
+import { addDeepgramVocabulary, DEEPGRAM_LANGUAGE } from "../shared/transcription";
 import type { ErrorInfo } from "../shared/types";
 
 export type DeepgramHandlers = {
@@ -49,7 +50,7 @@ export function openDeepgram(
 ): DeepgramSession {
   const params = new URLSearchParams({
     model: "nova-3",
-    language: "en-US",
+    language: DEEPGRAM_LANGUAGE,
     encoding: "linear16",
     sample_rate: String(sampleRate),
     channels: "1",
@@ -59,6 +60,7 @@ export function openDeepgram(
     utterance_end_ms: "1000",
     endpointing: "300",
   });
+  addDeepgramVocabulary(params);
 
   const ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params}`, {
     headers: { Authorization: `Token ${key}` },

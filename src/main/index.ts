@@ -58,8 +58,10 @@ import {
 } from "./practice";
 import {
   applyClickThrough,
+  applyOverlaySettings,
   createOverlayWindow,
   hideOverlay,
+  hideSettings,
   onOverlayClosed,
   openSettingsWindow,
   overlayCaptureReady,
@@ -199,6 +201,7 @@ async function toggleListening(): Promise<ListenerStatus> {
 
 function panic(): void {
   hideOverlay();
+  hideSettings();
   void stopListening();
   clearTranscript();
   refreshTray();
@@ -306,9 +309,13 @@ function registerIpc(): void {
     if (JSON.stringify(hotkeyConfig()) !== before) registerHotkeys();
     await refreshAnswerAvailability();
     applyClickThrough();
+    applyOverlaySettings();
     refreshTray();
     void syncNow();
-    return settingsView();
+    const view = await settingsView();
+    // The overlay is a separate renderer; it needs the new text size immediately.
+    overlayWindow()?.webContents.send("settings:changed", view);
+    return view;
   });
 
   ipcMain.handle("overlay:toggle", () => {
@@ -459,15 +466,16 @@ if (!gotLock) {
     setSyncAppliedHandler(async (hotkeysChanged) => {
       if (hotkeysChanged) registerHotkeys();
       applyClickThrough();
+      applyOverlaySettings();
       refreshTray();
       broadcast("settings:changed", await settingsView());
     });
     onOverlayClosed(() => captureEnded());
     createOverlayWindow(!startHidden);
-    if (process.env.SMOKE_CAPTURE_SETTINGS) openSettingsWindow();
     createTray();
     registerHotkeys();
     registerIpc();
+    if (process.env.SMOKE_CAPTURE_SETTINGS) openSettingsWindow();
     void initSync();
 
     if (process.env.SMOKE_AUDIO_TEST) {

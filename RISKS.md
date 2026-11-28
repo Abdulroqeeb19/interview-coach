@@ -22,13 +22,15 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 
 | # | Risk | Impact | Status | What was done |
 |---|---|---|---|---|
-| 10 | Overlay visible in a screen share | Embarrassment, policy breach | Fixed | `setContentProtection` (Windows `WDA_EXCLUDEFROMCAPTURE`). A/B capture test showed 0 extra pixels with the overlay shown. |
+| 10 | Overlay visible in a screen share | Embarrassment, policy breach | Fixed | `setContentProtection` on both the overlay and the Settings window (Windows `WDA_EXCLUDEFROMCAPTURE`). A/B capture test showed 0 extra pixels with the overlay shown. Limits are in #64. |
 | 11 | A camera or phone pointed at the screen sees the overlay | Same | Accepted | Content protection only covers software capture. Documented in the README. |
 | 12 | Exclusive-fullscreen apps sit above the overlay | Panel hidden during a call | Mitigated | `screen-saver` topmost level, re-asserted every 5 s while visible. True exclusive fullscreen (some games) cannot be overlaid; accepted. |
 | 13 | Alt+F4 destroys the overlay | No way back | Fixed | Show/toggle hotkeys recreate the window. Capture is told the host closed and moves to an error state. |
 | 14 | Hotkey already taken by another app | Action silently unavailable | Fixed | Configurable hotkeys; registration failure is shown in Settings and logged. Duplicate shortcuts are rejected before saving. |
 | 15 | Tray icon disappears on light or dark taskbars | User cannot find the app | Fixed | Windows uses `tray-win.png`, a mint glyph on its own dark square, so contrast does not depend on the taskbar color. This replaced the `nativeTheme` pair, which followed the Windows app mode and went invisible when the app mode was light but the taskbar was dark. macOS uses the transparent template glyph. |
-| 16 | Overlay position off-screen after a monitor change | Invisible panel | Fixed | Saved position is validated against all work areas; falls back to top-centre. |
+| 16 | Overlay position off-screen after a monitor change | Invisible panel | Fixed | Saved position is validated against all work areas; falls back to top-centre. Resizing also clamps the panel inside the current display. |
+| 64 | A meeting app, mirror driver or remote-control tool bypasses capture exclusion | Panel visible to the interviewer | Accepted | OS capture exclusion covers standard screen shares and recordings. Mirror drivers, hardware capture cards, kernel-level remote control and a camera pointed at the screen can bypass it. No app can guarantee invisibility; the user verifies inside the actual meeting app and is told to run the current build. |
+| 65 | Settings window left open during a call | CV or key state visible | Fixed | Settings uses the same content protection, and panic hide now hides it as well as the overlay. Keys are never rendered, only key-presence flags. |
 
 ## Security and privacy
 
@@ -129,13 +131,16 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 61 | Search-result domains under an answer are wrong or stale | User repeats a bad fact | Accepted | Domains come from Groq's browse result list, de-duplicated and capped at four. Links are not clickable in the overlay, so nothing opens mid-call. If the marker format changes, the line is simply absent; the answer text is never altered. |
 | 62 | Added practice questions grow or contain junk | Disk growth, odd picker entries | Fixed | Trimmed and collapsed to 200 characters, capped at 20, de-duplicated and built-ins dropped. Stored as plain settings on this PC, never synced. Deleting a question keeps its past sessions. |
 | 63 | Copied diagnostics leak personal data | Privacy | Mitigated | Built from the app version, platform, key-presence flags, option flags and error codes only. No keys, CV, background, custom questions, transcripts, answers or folder paths; main caps the copy at 50 KB. |
+| 66 | Deepgram has no Nigerian-English locale | Misheard words on accented speech | Mitigated | Live and practice use general English plus 42 keyterms covering AI, virtual-assistant and remote-work tools, Paystack/Flutterwave/NYSC/Naira and common acronyms. This improves recognition but cannot remove an accent; the UI and docs do not claim otherwise. |
+| 67 | Client-side noise suppression degrades accuracy | Dropped or clipped words | Accepted | No filter was added. Deepgram's own guidance says suppression clips quiet and accented speech and that Nova-3 handles noisy, far-field audio; the reasoning is documented in the README and GUIDE. |
+| 68 | Overlay set to 10% opacity or 8 px text | Panel unreadable | Accepted | Sliders are user-controlled, values are clamped, and the panel can be dragged back. Drag the slider back in Settings to recover. |
+| 69 | IP banning or malware scanning promised but impossible locally | False sense of security | Accepted | A local app has no server, no attacker IPs and no antivirus engine. IP bans do not stop attacks, and anti-debugging is security theatre. The real defenses are OS capture exclusion, sandboxed renderers, denied navigation, encrypted keys and code signing (blocked on a certificate). Hosted abuse detection would need a backend. |
 
 ## Still open
 
 - macOS capture, permissions, microphone (TCC), Keychain and notarization need a real Mac run before
   macOS is called supported.
-- The overlay is a fixed 460×260 panel that remembers its position. Opacity, text size and resize
-  controls are not built; the three-bullet layout fits at the current size.
+- The overlay controls cover opacity, text size, width and height. There is no layout editor, multi-monitor auto-placement or per-question formatting.
 - Scanned PDFs still need OCR; pasting the text is the supported path.
 - Practice scores are one model's opinion; there is no calibration against human interviewers.
 - Payment collection, refunds, tax and receipts are manual. The app only verifies signed keys.

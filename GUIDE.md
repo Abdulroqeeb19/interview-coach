@@ -35,8 +35,13 @@ checked offline.
   in-person interviewer is invisible to it.
 - Put the overlay on a second display or a screen corner, and confirm click-through is on so it
   doesn't eat clicks.
-- Verify the panel is absent from your screen share once. It uses Windows capture exclusion, but it
-  is **not** hidden from a camera pointed at the screen.
+- Verify the panel is absent from the screen share in the meeting app you actually use. The overlay
+  and Settings both use OS capture exclusion (Windows `WDA_EXCLUDEFROMCAPTURE`), but a camera, a
+  hardware capture card or remote-control software with kernel access can still see them. If the
+  panel appears, confirm you are on the current installed build — older installers predate the
+  Settings-window protection.
+- Set opacity, text size, width and height under Settings → **Overlay** before the call. Keep the
+  text large enough to read at a glance and the panel small enough not to cover the interviewer.
 - Have the CV open in Settings for a final skim: if a number or project isn't in the CV, the coach
   cannot use it.
 - To have the coach already running before the call, turn on **Open at login** under **Startup**. It
@@ -77,9 +82,18 @@ checked offline.
 **Delivery beats content.** Aim for 60–90 seconds: headline answer in the first sentence, one
 example, one result, stop. The model can only give you material; pacing and eye contact are yours.
 
+**Accents, noise and role coverage.** Live and practice use Deepgram Nova-3 with general English plus
+a fixed vocabulary boost for AI, virtual-assistant and remote-work tools (Zapier, HubSpot, ChatGPT,
+prompt engineering, Paystack, NYSC, and similar). Deepgram publishes no Nigerian-English locale, so
+this improves recognition of accented speech and jargon but cannot remove an accent. There is no
+client-side noise filter on purpose: Deepgram's guidance says suppression clips quiet and accented
+speech, and Nova-3 already handles noisy, far-field calls. If a question is misheard, press
+`Ctrl+Shift+Enter` and answer the part you did hear. Practice includes AI, virtual-assistant and
+remote-role questions; add company-specific questions under **Practice**.
+
 ## 6. Practice loop that actually moves scores
 
-Settings → **Practice**, one question at a time from the built-in ten or questions you add:
+Settings → **Practice**, one question at a time from the built-in sixteen or questions you add:
 
 1. Record a 60–90 second answer and stop.
 2. Read the transcript first — it exposes filler and rambling better than the scores do.
@@ -131,6 +145,8 @@ Practice is disabled while listening, so a live answer is never overwritten.
 | Answers miss a recent company fact | Research public facts off, or little public coverage |
 | Practice: no speech | Mic connected and allowed, then re-record |
 | CV import: no text | Scanned PDF; paste the text |
+| Overlay appears in a screen share | Use the current installed build and verify in the actual meeting app; a camera, capture card or remote control can still see it |
+| Overlay text too small or large | Settings → Overlay sliders |
 | Trial ended | Paste a license; the check is offline |
 | Reporting a bug | Settings → Support → Copy diagnostics (no keys or personal text) |
 
@@ -139,3 +155,4 @@ Practice is disabled while listening, so a live answer is never overwritten.
 - [README.md](README.md) — build, features, troubleshooting.
 - [RISKS.md](RISKS.md) — full risk register and status.
 - [SKIPPED.md](SKIPPED.md) — what shipped, what is deferred.
+- [LICENSING.md](LICENSING.md) — issuing, selling and activating license keys.

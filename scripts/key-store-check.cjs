@@ -65,6 +65,44 @@ app
       "custom practice questions did not survive reload",
     );
 
+    await applyPatch({
+      overlayOpacity: 0.8,
+      overlayFontSize: 15,
+      overlayWidth: 520,
+      overlayHeight: 300,
+    });
+    const overlay = await publicSettings();
+    assert(
+      overlay.overlayOpacity === 0.8 &&
+        overlay.overlayFontSize === 15 &&
+        overlay.overlayWidth === 520 &&
+        overlay.overlayHeight === 300,
+      "overlay settings did not round-trip",
+    );
+    initSettings(file);
+    const reloadedOverlay = await publicSettings();
+    assert(
+      reloadedOverlay.overlayOpacity === 0.8 &&
+        reloadedOverlay.overlayFontSize === 15 &&
+        reloadedOverlay.overlayWidth === 520 &&
+        reloadedOverlay.overlayHeight === 300,
+      "overlay settings did not survive reload",
+    );
+    await applyPatch({
+      overlayOpacity: 2,
+      overlayFontSize: 99,
+      overlayWidth: 10,
+      overlayHeight: 900,
+    });
+    const clampedOverlay = await publicSettings();
+    assert(
+      clampedOverlay.overlayOpacity === 1 &&
+        clampedOverlay.overlayFontSize === 24 &&
+        clampedOverlay.overlayWidth === 240 &&
+        clampedOverlay.overlayHeight === 800,
+      "overlay settings were not clamped",
+    );
+
     assert((await publicSettings()).openAtLogin === false, "open-at-login is on by default");
     await applyPatch({ openAtLogin: true });
     assert((await publicSettings()).openAtLogin === true, "open-at-login did not persist");

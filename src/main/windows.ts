@@ -1,10 +1,7 @@
 import { BrowserWindow, desktopCapturer, screen } from "electron";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { isClickThrough, overlayPosition, saveOverlayPosition } from "./store";
-
-const OVERLAY_WIDTH = 460;
-const OVERLAY_HEIGHT = 260;
+import { isClickThrough, overlayPosition, saveOverlayPosition, overlaySettings } from "./store";
 
 let overlay: BrowserWindow | null = null;
 let settings: BrowserWindow | null = null;
@@ -39,8 +36,9 @@ function load(win: BrowserWindow, hash: string): void {
 
 function defaultPosition(): { x: number; y: number } {
   const { workArea } = screen.getPrimaryDisplay();
+  const { width, height } = overlaySettings();
   return {
-    x: Math.round(workArea.x + (workArea.width - OVERLAY_WIDTH) / 2),
+    x: Math.round(workArea.x + (workArea.width - width) / 2),
     y: workArea.y + 24,
   };
 }
@@ -50,10 +48,11 @@ function savedPositionIsUsable(
 ): saved is { x: number; y: number } {
   const { x, y } = saved;
   if (x === null || y === null) return false;
+  const { width, height } = overlaySettings();
   return screen.getAllDisplays().some(({ workArea }) => {
-    const overlapX = Math.min(x + OVERLAY_WIDTH, workArea.x + workArea.width) - Math.max(x, workArea.x);
+    const overlapX = Math.min(x + width, workArea.x + workArea.width) - Math.max(x, workArea.x);
     const overlapY =
-      Math.min(y + OVERLAY_HEIGHT, workArea.y + workArea.height) - Math.max(y, workArea.y);
+      Math.min(y + height, workArea.y + workArea.height) - Math.max(y, workArea.y);
     return overlapX >= 120 && overlapY >= 80;
   });
 }
@@ -117,6 +116,7 @@ export function createOverlayWindow(showOnReady = true): BrowserWindow {
   if (overlay) return overlay;
 
   const saved = overlayPosition();
+  const { width, height, opacity } = overlaySettings();
   const { x, y } = savedPositionIsUsable(saved) ? saved : defaultPosition();
   overlayReady = false;
   keepOnTop();
@@ -124,8 +124,8 @@ export function createOverlayWindow(showOnReady = true): BrowserWindow {
   overlay = new BrowserWindow({
     x,
     y,
-    width: OVERLAY_WIDTH,
-    height: OVERLAY_HEIGHT,
+    width,
+    height,
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
@@ -151,6 +151,7 @@ export function createOverlayWindow(showOnReady = true): BrowserWindow {
   overlay.setContentProtection(true);
   overlay.setSkipTaskbar(true);
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  overlay.setOpacity(opacity);
   harden(overlay);
 
   overlay.webContents.on("did-start-loading", () => {
@@ -215,6 +216,8 @@ export function openSettingsWindow(): BrowserWindow {
   });
 
   settings.setMenuBarVisibility(false);
+  // Settings shows the CV, background and key state; keep it out of screen shares too.
+  settings.setContentProtection(true);
   harden(settings);
   settings.once("ready-to-show", () => {
     settings?.show();
@@ -280,6 +283,11 @@ export function hideOverlay(): void {
   overlay?.hide();
 }
 
+/** Panic hides the settings window as well when it was left open during a call. */
+export function hideSettings(): void {
+  settings?.hide();
+}
+
 export function toggleOverlay(): boolean {
   if (!overlay) {
     createOverlayWindow();
@@ -288,4 +296,16 @@ export function toggleOverlay(): boolean {
   if (overlay.isVisible()) overlay.hide();
   else overlay.showInactive();
   return overlay.isVisible();
+}
+
+export function applyOverlaySettings(): void {
+  if (!overlay) return;
+  const { opacity, width, height } = overlaySettings();
+  const bounds = overlay.getBounds();
+  const { workArea } = screen.getDisplayMatching(bounds);
+  // Resizing near an edge must not push the panel off-screen.
+  const x = Math.max(workArea.x, Math.min(bounds.x, workArea.x + workArea.width - width));
+  const y = Math.max(workArea.y, Math.min(bounds.y, workArea.y + workArea.height - height));
+  overlay.setOpacity(opacity);
+  overlay.setBounds({ x, y, width, height });
 }

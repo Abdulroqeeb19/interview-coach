@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type {
   AudioTestResult,
+  OverlaySettings,
   PracticeSession,
   SettingsPatch,
   SettingsView,
@@ -50,6 +51,7 @@ export function Settings() {
   const [hotkeyDraft, setHotkeyDraft] = useState<Record<HotkeyAction, string> | null>(null);
   const [profileDraft, setProfileDraft] = useState<string | null>(null);
   const [customQuestionsDraft, setCustomQuestionsDraft] = useState<string | null>(null);
+  const [overlayDraft, setOverlayDraft] = useState<OverlaySettings | null>(null);
   const [cvDraft, setCvDraft] = useState<string | null>(null);
   const [cvBusy, setCvBusy] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -78,6 +80,12 @@ export function Settings() {
           setProfileDraft(next.profile);
           setCvDraft(next.cv);
           setCustomQuestionsDraft(next.customQuestions.join("\n"));
+          setOverlayDraft({
+            opacity: next.overlayOpacity,
+            fontSize: next.overlayFontSize,
+            width: next.overlayWidth,
+            height: next.overlayHeight,
+          });
         }
       })
       .catch((error: unknown) => {
@@ -101,6 +109,12 @@ export function Settings() {
       setProfileDraft(next.profile);
       setCvDraft(next.cv);
       setCustomQuestionsDraft(next.customQuestions.join("\n"));
+      setOverlayDraft({
+        opacity: next.overlayOpacity,
+        fontSize: next.overlayFontSize,
+        width: next.overlayWidth,
+        height: next.overlayHeight,
+      });
     });
     const offPractice = window.api.onPracticeStatus((practice) => {
       setView((current) => (current ? { ...current, practice } : current));
@@ -158,6 +172,19 @@ export function Settings() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function saveOverlay(next: OverlaySettings): void {
+    void update({
+      overlayOpacity: next.opacity,
+      overlayFontSize: next.fontSize,
+      overlayWidth: next.width,
+      overlayHeight: next.height,
+    });
+  }
+
+  function editOverlay(patch: Partial<OverlaySettings>): void {
+    setOverlayDraft((current) => (current ? { ...current, ...patch } : current));
   }
 
   async function saveKeys(event: FormEvent<HTMLFormElement>) {
@@ -534,6 +561,12 @@ export function Settings() {
   const bullets = answerLines(answer.text);
   const answerKey = view.hotkeys.find((hotkey) => hotkey.action === "answer")?.accelerator;
   const entitled = view.license.state !== "expired";
+  const overlay = overlayDraft ?? {
+    opacity: view.overlayOpacity,
+    fontSize: view.overlayFontSize,
+    width: view.overlayWidth,
+    height: view.overlayHeight,
+  };
   const sync = view.sync;
 
   return (
@@ -1268,6 +1301,98 @@ export function Settings() {
           >
             {view.overlayVisible ? "Hide" : "Show"}
           </button>
+        </div>
+
+        <div className="mt-4 space-y-3 border-t border-white/5 pt-4">
+          <p className="text-[12px] leading-relaxed text-zinc-500">
+            Size and opacity apply to the live overlay when you release a slider.
+          </p>
+
+          <div>
+            <div className="flex items-baseline justify-between text-[12.5px]">
+              <label htmlFor="overlay-opacity">Opacity</label>
+              <span className="font-mono text-[11px] text-zinc-500">
+                {Math.round(overlay.opacity * 100)}%
+              </span>
+            </div>
+            <input
+              id="overlay-opacity"
+              type="range"
+              min={0.1}
+              max={1}
+              step={0.05}
+              value={overlay.opacity}
+              disabled={busy}
+              onChange={(event) => editOverlay({ opacity: Number(event.target.value) })}
+              onPointerUp={() => overlayDraft && saveOverlay(overlayDraft)}
+              onKeyUp={() => overlayDraft && saveOverlay(overlayDraft)}
+              onBlur={() => overlayDraft && saveOverlay(overlayDraft)}
+              className="mt-1 w-full accent-[#7cffb2]"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-baseline justify-between text-[12.5px]">
+              <label htmlFor="overlay-font">Text size</label>
+              <span className="font-mono text-[11px] text-zinc-500">{overlay.fontSize} px</span>
+            </div>
+            <input
+              id="overlay-font"
+              type="range"
+              min={8}
+              max={24}
+              step={1}
+              value={overlay.fontSize}
+              disabled={busy}
+              onChange={(event) => editOverlay({ fontSize: Number(event.target.value) })}
+              onPointerUp={() => overlayDraft && saveOverlay(overlayDraft)}
+              onKeyUp={() => overlayDraft && saveOverlay(overlayDraft)}
+              onBlur={() => overlayDraft && saveOverlay(overlayDraft)}
+              className="mt-1 w-full accent-[#7cffb2]"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-baseline justify-between text-[12.5px]">
+              <label htmlFor="overlay-width">Width</label>
+              <span className="font-mono text-[11px] text-zinc-500">{overlay.width} px</span>
+            </div>
+            <input
+              id="overlay-width"
+              type="range"
+              min={240}
+              max={600}
+              step={20}
+              value={overlay.width}
+              disabled={busy}
+              onChange={(event) => editOverlay({ width: Number(event.target.value) })}
+              onPointerUp={() => overlayDraft && saveOverlay(overlayDraft)}
+              onKeyUp={() => overlayDraft && saveOverlay(overlayDraft)}
+              onBlur={() => overlayDraft && saveOverlay(overlayDraft)}
+              className="mt-1 w-full accent-[#7cffb2]"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-baseline justify-between text-[12.5px]">
+              <label htmlFor="overlay-height">Height</label>
+              <span className="font-mono text-[11px] text-zinc-500">{overlay.height} px</span>
+            </div>
+            <input
+              id="overlay-height"
+              type="range"
+              min={200}
+              max={800}
+              step={20}
+              value={overlay.height}
+              disabled={busy}
+              onChange={(event) => editOverlay({ height: Number(event.target.value) })}
+              onPointerUp={() => overlayDraft && saveOverlay(overlayDraft)}
+              onKeyUp={() => overlayDraft && saveOverlay(overlayDraft)}
+              onBlur={() => overlayDraft && saveOverlay(overlayDraft)}
+              className="mt-1 w-full accent-[#7cffb2]"
+            />
+          </div>
         </div>
       </section>
 
