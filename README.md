@@ -86,10 +86,13 @@ up within five seconds.
   panic-hide is used, or the app quits. Nothing is written to disk.
 - If the Deepgram socket drops, the app retries three times (1 s, 2 s, 4 s) without stopping the
   audio capture. Speech during the gap is held in memory for the whole retry window (about 40 s at
-  48 kHz) and transcribed in order once the socket reopens. While a socket is open but briefly
-  backed up, audio queues in order instead of being dropped; that queue is capped at 50 chunks
-  (about 5 s) so a stuck socket cannot grow memory forever. Auth and rejected-request errors are not
-  retried; they show a fix instead.
+  48 kHz) and transcribed in order once the socket reopens. While a socket is open but backed up,
+  audio waits in the same queue and a drain pump sends it in order as the socket frees room; the
+  queue is bounded by the gap's own byte budget, not a chunk count, so flushing a long gap is not
+  cut off. A session that stays open for 10 seconds refills the retry budget; one that keeps
+  opening and closing at once, even if it transcribes, uses it up and stops capture with an error
+  instead of reconnecting forever. Auth and rejected-request errors are not retried; they show a
+  fix instead.
 - **Test system audio** in Settings plays no sound of its own: it captures 2.5 seconds of whatever
   is playing and reports the level. Use it when capture looks broken.
 
@@ -127,8 +130,8 @@ this PC. Practice uses the same accent and vocabulary settings as live listening
   Deepgram once, and never written to disk.
 - The transcript, scores and improvement are stored encrypted on this PC. The newest 50 sessions are
   kept; delete one or clear all from the same card. Practice history is never synced.
-- Each session records how long you spoke. History shows the length, a per-axis trend line for the
-  newest five sessions compared with the five before, and your weakest axis.
+- Each session records how long you spoke. History shows the length and per-axis averages for the
+  newest five sessions with the change from the five before, plus your weakest axis.
 - Scores are AI feedback, not a hiring prediction, and are labelled that way in the app.
 - **Suggest bullets** runs the question through the live answer coach without recording.
 - Practice needs both keys and is disabled while listening so a live answer is not overwritten.
@@ -162,6 +165,12 @@ npm run package
 Installer lands in `release/`. The Windows build is unsigned, so SmartScreen will warn. macOS
 artifacts must be built on macOS (`npm run package:mac`, DMG only).
 
+Build the Windows installer on Windows. The OCR canvas library ships only the build machine's own
+native binary, so `scripts/check-canvas.cjs` — an electron-builder `afterPack` hook — fails the Windows
+package unless the unpacked app carries `skia.win32-x64-msvc.node`, and an install without it could not
+read an image-only PDF. The app then stops with "OCR failed: the native canvas library is missing from
+this build. Paste the text instead." Cross-builds also need `wine` for the NSIS wrapper.
+
 ## Troubleshooting
 
 - **`NotReadableError` / "Windows could not open system audio"** — set the correct default playback
@@ -183,7 +192,9 @@ artifacts must be built on macOS (`npm run package:mac`, DMG only).
   companies may have little public coverage; the app will not invent it.
 - **Practice says no speech was found** — check the microphone is connected and allowed, then record
   again.
-- **CV import says no text was found** — a scanned PDF has no text layer. Paste the CV text instead.
+- **CV import says no text was found** — a scanned PDF has no text layer, so the app reads its first
+  eight pages with on-device OCR using bundled English data. If OCR also finds nothing, paste the
+  CV text instead.
 - **Practice says Groq returned feedback the app could not read** — the model answered in an
   unexpected shape. Record the answer again to get fresh feedback; no score is invented.
 - **"The trial has ended"** — paste a license key under **License**. The key is checked offline, so a

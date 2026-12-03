@@ -2,7 +2,7 @@ import { dialog } from "electron";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import mammoth from "mammoth";
-import { cleanCvText, MAX_CV_CHARS } from "../shared/cv";
+import { cleanCvText, MAX_CV_CHARS, needsOcr } from "../shared/cv";
 import type { CvImport } from "../shared/types";
 
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
@@ -37,15 +37,30 @@ export async function importCvFile(file: string): Promise<CvImport> {
 
   const buffer = await readFile(file);
   let raw = "";
-  if (extension === ".pdf") raw = await pdfText(new Uint8Array(buffer));
-  else if (extension === ".docx") raw = (await mammoth.extractRawText({ buffer })).value;
-  else raw = buffer.toString("utf8");
+  if (extension === ".pdf") {
+    raw = await pdfText(new Uint8Array(buffer));
+    // An image-only PDF has no text layer, so read its pages on this PC instead.
+    if (needsOcr(raw)) {
+      try {
+        const { ocrImages, pdfPageImages } = await import("./ocr");
+        const scanned = await ocrImages(await pdfPageImages(new Uint8Array(buffer)));
+        if (!needsOcr(scanned)) raw = scanned;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(
+          `The PDF has no text layer and OCR failed: ${reason} Paste the text instead.`,
+        );
+      }
+    }
+  } else if (extension === ".docx") {
+    raw = (await mammoth.extractRawText({ buffer })).value;
+  } else {
+    raw = buffer.toString("utf8");
+  }
 
   const text = cleanCvText(raw);
   if (!text) {
-    throw new Error(
-      "No text was found in that file. Scanned PDFs need OCR; paste the text instead.",
-    );
+    throw new Error("No text was found in that file, even with OCR; paste the text instead.");
   }
 
   return {

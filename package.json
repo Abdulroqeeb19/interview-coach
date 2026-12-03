@@ -36,8 +36,10 @@
     "vitest": "^5.1.0"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "mammoth": "^1.13.0",
     "pdfjs-dist": "^6.5.438",
+    "tesseract.js": "^7.0.0",
     "ws": "^8.23.0"
   }
 }

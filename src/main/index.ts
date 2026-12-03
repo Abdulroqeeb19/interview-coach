@@ -113,9 +113,26 @@ function broadcast(channel: string, payload: unknown): void {
   }
 }
 
+/** Smoke hooks drive development runs only; a packaged build never reads them. */
+function smoke(name: string): string | undefined {
+  return app.isPackaged ? undefined : process.env[name];
+}
+
+/** Writes a smoke result when the development hook names a file. */
+function writeSmokeResult(name: string, value: unknown): void {
+  const file = smoke(name);
+  if (file) writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value));
+}
+
+/** Appends one status line when the development hook names a file. */
+function appendSmokeLog(name: string, value: unknown): void {
+  const file = smoke(name);
+  if (file) appendFileSync(file, `${JSON.stringify(value)}\n`);
+}
+
 /** Applies the saved startup preference. Smoke runs use a temp settings file and must not touch the machine. */
 function applyOpenAtLogin(enabled: boolean): void {
-  if (!app.isPackaged || process.env.SMOKE_SETTINGS_FILE) return;
+  if (!app.isPackaged || smoke("SMOKE_SETTINGS_FILE")) return;
   app.setLoginItemSettings({
     openAtLogin: enabled,
     // Windows starts the login launch in the tray instead of showing the overlay.
@@ -428,7 +445,7 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     app.setAppUserModelId("com.interviewcoach.desktop");
-    initSettings(process.env.SMOKE_SETTINGS_FILE);
+    initSettings(smoke("SMOKE_SETTINGS_FILE"));
     applyOpenAtLogin(openAtLoginEnabled());
     const startHidden = shouldStartHidden({
       enabled: openAtLoginEnabled(),
@@ -440,9 +457,7 @@ if (!gotLock) {
     configureCapture();
     let lastTrayState = "";
     setListenerPublisher((status) => {
-      if (process.env.SMOKE_LISTEN_LOG) {
-        appendFileSync(process.env.SMOKE_LISTEN_LOG, `${JSON.stringify(status)}\n`);
-      }
+      appendSmokeLog("SMOKE_LISTEN_LOG", status);
       broadcast("listener:status", status);
       // Rebuilding the tray menu on every interim transcript would be wasteful.
       if (status.state !== lastTrayState) {
@@ -451,15 +466,11 @@ if (!gotLock) {
       }
     });
     setAnswerPublisher((status) => {
-      if (process.env.SMOKE_ANSWER_LOG) {
-        appendFileSync(process.env.SMOKE_ANSWER_LOG, `${JSON.stringify(status)}\n`);
-      }
+      appendSmokeLog("SMOKE_ANSWER_LOG", status);
       broadcast("answer:status", status);
     });
     setPracticePublisher((status) => {
-      if (process.env.SMOKE_PRACTICE_LOG) {
-        appendFileSync(process.env.SMOKE_PRACTICE_LOG, `${JSON.stringify(status)}\n`);
-      }
+      appendSmokeLog("SMOKE_PRACTICE_LOG", status);
       broadcast("practice:status", status);
     });
     setSyncPublisher((next) => broadcast("sync:status", next));
@@ -475,82 +486,72 @@ if (!gotLock) {
     createTray();
     registerHotkeys();
     registerIpc();
-    if (process.env.SMOKE_CAPTURE_SETTINGS) openSettingsWindow();
+    if (smoke("SMOKE_CAPTURE_SETTINGS")) openSettingsWindow();
     void initSync();
 
-    if (process.env.SMOKE_AUDIO_TEST) {
+    if (smoke("SMOKE_AUDIO_TEST")) {
       setTimeout(async () => {
         const host = await overlayForCapture();
         const result = host
           ? await testCapture(host)
           : { ok: false, levelDb: -100, message: "overlay not ready" };
-        if (process.env.SMOKE_AUDIO_RESULT) {
-          writeFileSync(process.env.SMOKE_AUDIO_RESULT, JSON.stringify(result));
-        }
+        writeSmokeResult("SMOKE_AUDIO_RESULT", result);
         console.log(`[smoke] audio test ${JSON.stringify(result)}`);
       }, 1_500);
     }
 
-    if (process.env.SMOKE_LISTEN_TEST) {
+    if (smoke("SMOKE_LISTEN_TEST")) {
       setTimeout(async () => {
         const started = await startListening(await overlayForCapture());
         console.log(`[smoke] listen start ${JSON.stringify(started)}`);
         setTimeout(async () => {
           const stopped = await stopListening();
-          if (process.env.SMOKE_LISTEN_RESULT) {
-            writeFileSync(process.env.SMOKE_LISTEN_RESULT, JSON.stringify(stopped));
-          }
+          writeSmokeResult("SMOKE_LISTEN_RESULT", stopped);
           console.log(`[smoke] listen stop ${JSON.stringify(stopped)}`);
           app.quit();
-        }, Number(process.env.SMOKE_LISTEN_MS ?? 12_000));
+        }, Number(smoke("SMOKE_LISTEN_MS") ?? 12_000));
       }, 3_000);
     }
 
-    if (process.env.SMOKE_RECONNECT_TEST) {
+    if (smoke("SMOKE_RECONNECT_TEST")) {
       setTimeout(async () => {
         const started = await startListening(await overlayForCapture());
         console.log(`[smoke] reconnect start ${JSON.stringify(started)}`);
         setTimeout(() => console.log(`[smoke] reconnect drop ${dropForTest()}`), 6_000);
         setTimeout(async () => {
           const stopped = await stopListening();
-          if (process.env.SMOKE_RECONNECT_RESULT) {
-            writeFileSync(process.env.SMOKE_RECONNECT_RESULT, JSON.stringify(stopped));
-          }
+          writeSmokeResult("SMOKE_RECONNECT_RESULT", stopped);
           console.log(`[smoke] reconnect stop ${JSON.stringify(stopped)}`);
           app.quit();
-        }, Number(process.env.SMOKE_RECONNECT_MS ?? 16_000));
+        }, Number(smoke("SMOKE_RECONNECT_MS") ?? 16_000));
       }, 3_000);
     }
 
-    if (process.env.SMOKE_ANSWER_TEST) {
+    if (smoke("SMOKE_ANSWER_TEST")) {
       setTimeout(async () => {
         const result = await previewAnswer();
-        if (process.env.SMOKE_ANSWER_RESULT) {
-          writeFileSync(process.env.SMOKE_ANSWER_RESULT, JSON.stringify(result));
-        }
+        writeSmokeResult("SMOKE_ANSWER_RESULT", result);
         console.log(`[smoke] answer ${JSON.stringify(result)}`);
-        if (!process.env.SMOKE_CAPTURE) app.quit();
+        if (!smoke("SMOKE_CAPTURE")) app.quit();
       }, 2_500);
     }
 
-    if (process.env.SMOKE_CV_FILE) {
+    if (smoke("SMOKE_CV_FILE")) {
       setTimeout(async () => {
         try {
-          const imported = await importCvFile(process.env.SMOKE_CV_FILE as string);
-          if (process.env.SMOKE_CV_SAVE) await applyPatch({ cv: imported.text });
+          const imported = await importCvFile(smoke("SMOKE_CV_FILE") as string);
+          if (smoke("SMOKE_CV_SAVE")) await applyPatch({ cv: imported.text });
           const result = JSON.stringify({
             name: imported.name,
             chars: imported.text.length,
             text: imported.text.slice(0, 80),
             truncated: imported.truncated,
           });
-          if (process.env.SMOKE_CV_RESULT) writeFileSync(process.env.SMOKE_CV_RESULT, result);
+          writeSmokeResult("SMOKE_CV_RESULT", result);
           console.log(`[smoke] cv ${result}`);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
-          if (process.env.SMOKE_CV_RESULT) {
-            writeFileSync(process.env.SMOKE_CV_RESULT, JSON.stringify({ error: message }));
-          }
+          writeSmokeResult("SMOKE_CV_RESULT", { error: message });
           console.error(`[smoke] cv failed ${message}`);
           process.exitCode = 1;
         }
@@ -558,24 +559,20 @@ if (!gotLock) {
       }, 1_200);
     }
 
-    if (process.env.SMOKE_PRACTICE_FILE) {
+    if (smoke("SMOKE_PRACTICE_FILE")) {
       setTimeout(async () => {
         try {
           const started = await startPractice("Tell me about yourself.");
           if (started.state !== "recording") {
             throw new Error(started.error?.message ?? `unexpected state ${started.state}`);
           }
-          const audio = readFileSync(process.env.SMOKE_PRACTICE_FILE as string);
+          const audio = readFileSync(smoke("SMOKE_PRACTICE_FILE") as string);
           const result = await stopPractice(audio, "audio/wav");
-          if (process.env.SMOKE_PRACTICE_RESULT) {
-            writeFileSync(process.env.SMOKE_PRACTICE_RESULT, JSON.stringify(result));
-          }
+          writeSmokeResult("SMOKE_PRACTICE_RESULT", result);
           console.log(`[smoke] practice ${JSON.stringify(result)}`);
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
-          if (process.env.SMOKE_PRACTICE_RESULT) {
-            writeFileSync(process.env.SMOKE_PRACTICE_RESULT, JSON.stringify({ error: message }));
-          }
+          writeSmokeResult("SMOKE_PRACTICE_RESULT", { error: message });
           console.error(`[smoke] practice failed ${message}`);
           process.exitCode = 1;
         }

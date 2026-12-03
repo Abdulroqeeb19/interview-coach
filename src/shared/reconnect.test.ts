@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { gapLimit, isReconnectable, MAX_GAP_SECONDS, pushGap, reconnectDelay } from "./reconnect";
+import {
+  afterDrop,
+  gapLimit,
+  HEALTHY_SESSION_MS,
+  isReconnectable,
+  MAX_GAP_SECONDS,
+  MAX_RECONNECT_ATTEMPTS,
+  pushGap,
+  reconnectDelay,
+} from "./reconnect";
 
 describe("isReconnectable", () => {
   it("retries transient transport and server failures", () => {
@@ -25,6 +34,58 @@ describe("reconnectDelay", () => {
     expect(reconnectDelay(3)).toBe(4_000);
     expect(reconnectDelay(4)).toBe(8_000);
     expect(reconnectDelay(9)).toBe(8_000);
+  });
+});
+
+describe("afterDrop", () => {
+  it("ends a socket that opens and closes at once in a fatal error", () => {
+    let attempts = 0;
+    let stopped = false;
+    const delays: number[] = [];
+    // A socket that transcribes then closes before the healthy threshold never
+    // refills the budget, so the loop must end instead of retrying forever.
+    for (let drop = 0; drop < 10 && !stopped; drop += 1) {
+      const outcome = afterDrop({
+        attempts,
+        reconnectable: true,
+        sampleRate: 48_000,
+        openMs: HEALTHY_SESSION_MS - 1,
+      });
+      attempts = outcome.attempts;
+      if (outcome.delayMs === null) stopped = true;
+      else delays.push(outcome.delayMs);
+    }
+    expect(stopped).toBe(true);
+    expect(delays).toEqual([1_000, 2_000, 4_000]);
+    expect(attempts).toBe(MAX_RECONNECT_ATTEMPTS);
+  });
+
+  it("refills the budget only after a sustained healthy session", () => {
+    const outcome = afterDrop({
+      attempts: MAX_RECONNECT_ATTEMPTS,
+      reconnectable: true,
+      sampleRate: 48_000,
+      openMs: HEALTHY_SESSION_MS,
+    });
+    expect(outcome).toEqual({ attempts: 1, delayMs: 1_000 });
+  });
+
+  it("does not retry auth, rejected or sample-rate failures", () => {
+    const rejected = afterDrop({
+      attempts: 0,
+      reconnectable: false,
+      sampleRate: 48_000,
+      openMs: 0,
+    });
+    expect(rejected.delayMs).toBeNull();
+    expect(rejected.attempts).toBe(0);
+    const noRate = afterDrop({
+      attempts: 0,
+      reconnectable: true,
+      sampleRate: 0,
+      openMs: 0,
+    });
+    expect(noRate.delayMs).toBeNull();
   });
 });
 

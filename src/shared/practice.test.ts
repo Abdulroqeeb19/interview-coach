@@ -154,6 +154,7 @@ describe("practiceTrend", () => {
     const trend = practiceTrend([...recent, ...earlier]);
     expect(trend?.count).toBe(5);
     expect(trend?.scores).toEqual({ clarity: 5, structure: 4, evidence: 4, brevity: 5 });
+    expect(trend?.previousScores).toEqual({ clarity: 3, structure: 3, evidence: 3, brevity: 3 });
     expect(trend?.average).toBe(4.5);
     expect(trend?.previousAverage).toBe(3);
   });
@@ -161,6 +162,7 @@ describe("practiceTrend", () => {
   it("has no baseline when only one window exists", () => {
     const trend = practiceTrend([session("one")]);
     expect(trend?.count).toBe(1);
+    expect(trend?.previousScores).toBeNull();
     expect(trend?.previousAverage).toBeNull();
     expect(practiceTrend([])).toBeNull();
   });

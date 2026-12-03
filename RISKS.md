@@ -11,12 +11,12 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 1 | Windows loopback fails with `NotReadableError` | No transcript at all | Fixed | `classifyCaptureError` maps it to a plain-language hint (default playback device, audio enhancements). `Test system audio` exercises the path without a Deepgram key. |
 | 2 | Loopback opens but is silent (muted, wrong device) | Silent transcript, user blames the app | Mitigated | The audio test measures RMS over 2.5 s and reports `dBFS`; below -55 dBFS it says no audio was detected. Verified with a 440 Hz tone at -21.8 dBFS. |
 | 3 | Deepgram key missing or rejected | Listening starts then dies | Fixed | Preflight check before capture; 401/403 becomes "key was rejected" in Settings and the overlay. |
-| 4 | Network drop or Deepgram outage mid-interview | Transcript stops | Fixed | Three bounded retries (1 s, 2 s, 4 s), only for network/close/timeout/5xx/429; auth and 4xx fail fast. Capture stays alive and the overlay shows "Reconnecting…". Verified by dropping a live socket and resuming speech after reconnect. |
-| 5 | Audio before the WebSocket opens is lost | First words missing | Mitigated | Up to 50 chunks (~5 s) wait in one bounded queue for a socket that is opening or briefly backed up. When the socket recovers, the queue drains in order before new audio. At the cap the oldest chunk is dropped, so memory stays bounded. |
+| 4 | Network drop or Deepgram outage mid-interview | Transcript stops | Fixed | Three bounded retries (1 s, 2 s, 4 s), only for network/close/timeout/5xx/429; auth and 4xx fail fast. Capture stays alive and the overlay shows "Reconnecting…". Verified by dropping a live socket and resuming speech after reconnect. The budget resets only after a session has stayed open for 10 s, so a socket that opens and closes at once, even if it transcribes, ends in a bounded error instead of retrying forever. |
+| 5 | Audio before the WebSocket opens is lost | First words missing | Mitigated | Audio waits in one queue bounded by the reconnect-gap byte budget (`gapLimit(sampleRate)`, ~40 s at 48 kHz), not a 5 s chunk cap. A drain pump sends it oldest-first as the socket frees room, so a long gap flush is paced rather than cut off. Only audio past the whole budget is dropped, so memory stays bounded. |
 | 6 | Deepgram cost surprises the user | Bill | Mitigated | Listening is manual; the overlay and Settings show elapsed time and estimated USD at $0.0077/min. |
 | 7 | Audio or transcript written to disk | Privacy leak | Fixed | Chunks exist only in memory and IPC. Transcript is memory-only, cleared on a new session, panic-hide, or quit. |
 | 8 | AudioContext blocked by autoplay policy | Capture starts but no frames flow | Fixed | `autoplay-policy=no-user-gesture-required` plus an explicit `context.resume()`. |
-| 9 | AudioWorklet blocked by production CSP | Works in dev, silent in the installer | Mitigated | Worklet is a same-origin file; production package is smoke-tested with the tone test. |
+| 9 | AudioWorklet blocked by production CSP | Works in dev, silent in the installer | Mitigated | Worklet is a same-origin file; the packaged CSP allows it and the same file is exercised by a development smoke run with the tone test. |
 
 ## Overlay and display
 
@@ -60,7 +60,7 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | 28 | Interviewer speech tries to inject instructions into the prompt | Model follows attacker text | Mitigated | Transcript and background are delimited with `<<<`/`>>>`, the system prompt says the transcript is data, and embedded `>>>` is escaped. A model can still be swayed; answers are labelled AI. |
 | 29 | Groq outage, rate limit or bad key | No bullets during a call | Mitigated | Errors are classified (`groq-key`, `groq-rate`, `groq-network`, `groq-timeout`) with a retry hint. Deepgram listening is independent and keeps running. |
 | 30 | Background profile is personal data | Privacy leak | Fixed | Encrypted with the system credential store like the keys; a legacy plaintext value is discarded, never read. `npm run check:keys` proves the file has no plaintext, the value round-trips, and the cap holds. It is sent to Groq only when an answer is generated. |
-| 31 | Audio lost during a reconnect gap | Missing words | Fixed | Capture stays alive and audio is held in memory for the full retry window, then flushed in order when the socket reopens. The limit is sized from the sample rate and the worst case (three retries plus three 10 s open timeouts, about 40 s), so no audio is dropped while a retry can still succeed. If the session gives up, capture stops. |
+| 31 | Audio lost during a reconnect gap | Missing words | Fixed | Capture stays alive and audio is held in memory for the full retry window, then flushed in order by a drain pump when the socket reopens. The limit is sized from the sample rate and the worst case (three retries plus three 10 s open timeouts, about 40 s), and the queue uses the same budget, so no audio is dropped while a retry can still succeed. If the session gives up, capture stops. |
 | 32 | Answer latency exceeds interviewer patience | Awkward pause | Mitigated | Low reasoning effort, ~1.5 s without research and ~3–4 s with browser search measured. The research path allows 20 s to first content and 45 s total before a retry hint. Answer now is available for a manual retry. |
 | 33 | Question detector false positive or negative | Answer at the wrong time, or no answer | Mitigated | Detector accepts question marks and common openers; `Ctrl+Shift+Enter` covers misses. Auto-answer waits 900 ms so split questions join. |
 | 34 | Reconnect duplicates or splits transcript text | Confusing transcript | Accepted | A new Deepgram session may split a sentence at the drop point; finals are appended once and never replayed. |
@@ -111,26 +111,27 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 | # | Risk | Impact | Status | What was done |
 |---|---|---|---|---|
 | 53 | CV is personal data | Privacy leak | Mitigated | Encrypted at rest with the system credential store, capped at 6,000 characters, sent to Groq only when an answer is generated, and included in sync only encrypted with the sync passphrase. |
-| 54 | Scanned PDF or broken file yields no text | Import looks broken | Mitigated | PDF/DOCX/TXT/MD extraction with a 10 MB cap; empty text returns "No text was found in that file. Scanned PDFs need OCR; paste the text instead." Packaged smoke tests covered PDF, DOCX, TXT and the 6,000-character cap. |
+| 54 | Scanned PDF or broken file yields no text | Import looks broken | Mitigated | PDF/DOCX/TXT/MD extraction with a 10 MB cap. An image-only PDF is rendered at 2x and OCR'd on this PC with English data bundled in the installer (about 11 MB); a failure falls back to "paste the text instead". Development smoke runs covered PDF, DOCX, TXT and the 6,000-character cap, but OCR was not run against a real scan here. |
 | 55 | PDF/DOCX parser missing from the packaged app | Import crashes in the installer | Fixed | `pdfjs-dist` and `mammoth` are runtime dependencies; the dynamic import loads the legacy PDF build from the asar. PDF and DOCX imports were run in the packaged Windows app. |
 | 56 | CV text injects instructions into the answer prompt | Model follows attacker text | Mitigated | CV, background and transcript are delimited with `<<<`/`>>>`, embedded `>>>` is escaped, and the system prompt calls them untrusted data. A model can still be swayed; answers stay labelled AI. |
 | 57 | macOS microphone permission prompt is hidden or denied | Practice cannot record on a Mac | Mitigated, needs hardware test | `NSMicrophoneUsageDescription` ships in the bundle and renderer errors map to a System Settings hint. Not verified on real Mac hardware. |
+| 73 | Windows installer cross-built on Linux or macOS has no OCR canvas | The package fails at build time, so image-only PDFs are never silently lost | Mitigated | `@napi-rs/canvas` installs only the build machine's native binary. The `afterPack` hook `scripts/check-canvas.cjs` fails a Windows package whose unpacked app has no `skia.win32-x64-msvc.node`, so a cross-built installer stops before the NSIS wrapper. `loadCanvas` in `src/main/ocr.ts` still names the library in a dev run, and CV import then asks the user to paste the text ("OCR failed: the native canvas library is missing from this build. Paste the text instead."). The NSIS wrapper also needs `wine` on Linux. The hook's pass and fail paths were run on fixture trees here; no real Windows package was produced. |
 
 ## Startup
 
 | # | Risk | Impact | Status | What was done |
 |---|---|---|---|---|
 | 58 | Development Electron binary registered as a login item | Dev runs pollute the user's startup list and launch the wrong executable | Fixed | Login-item writes run only in `app.isPackaged` builds and are skipped during smoke runs. Settings stay in `store.ts`; the OS call lives in the main process, so `npm run check:keys` cannot touch the startup list. |
-| 59 | A login launch steals focus or shows the overlay at sign-in | Embarrassing at boot | Fixed | Windows registers the Run entry with `--hidden`; macOS uses `wasOpenedAtLogin`. When `openAtLogin` is on, the overlay starts hidden and only the tray appears. Show hotkey, tray click or a second launch reveals it. The hidden-start decision has unit tests, and `--hidden` was smoke-tested on Windows. |
+| 59 | A login launch steals focus or shows the overlay at sign-in | Embarrassing at boot | Fixed | Windows registers the Run entry with `--hidden`; macOS uses `wasOpenedAtLogin`. When `openAtLogin` is on, the overlay starts hidden and only the tray appears. Show hotkey, tray click or a second launch reveals it. The hidden-start decision has unit tests, and `--hidden` was exercised in a development smoke run on Windows. |
 | 60 | macOS rejects the login item or needs approval | Toggle looks on but the app does not start | Accepted, needs hardware test | The OS owns login-item approval (System Settings > General > Login Items). Unsigned local DMGs and this path are not verified on Mac hardware here. |
 
 ## Answers and practice questions
 
 | # | Risk | Impact | Status | What was done |
 |---|---|---|---|---|
-| 61 | Search-result domains under an answer are wrong or stale | User repeats a bad fact | Accepted | Domains come from Groq's browse result list, de-duplicated and capped at four. Links are not clickable in the overlay, so nothing opens mid-call. If the marker format changes, the line is simply absent; the answer text is never altered. |
-| 62 | Added practice questions grow or contain junk | Disk growth, odd picker entries | Fixed | Trimmed and collapsed to 200 characters, capped at 20, de-duplicated and built-ins dropped. Stored as plain settings on this PC, never synced. Deleting a question keeps its past sessions. |
-| 63 | Copied diagnostics leak personal data | Privacy | Mitigated | Built from the app version, platform, key-presence flags, option flags and error codes only. No keys, CV, background, custom questions, transcripts, answers or folder paths; main caps the copy at 50 KB. |
+| 70 | Search-result domains under an answer are wrong or stale | User repeats a bad fact | Accepted | Domains come from Groq's browse result list, de-duplicated and capped at four. Links are not clickable in the overlay, so nothing opens mid-call. If the marker format changes, the line is simply absent; the answer text is never altered. |
+| 71 | Added practice questions grow or contain junk | Disk growth, odd picker entries | Fixed | Trimmed and collapsed to 200 characters, capped at 20, de-duplicated and built-ins dropped. Stored as plain settings on this PC, never synced. Deleting a question keeps its past sessions. |
+| 72 | Copied diagnostics leak personal data | Privacy | Mitigated | Built from the app version, platform, key-presence flags, option flags and error codes only. No keys, CV, background, custom questions, transcripts, answers or folder paths; main caps the copy at 50 KB. |
 | 66 | Deepgram has no Nigerian-English locale | Misheard words on accented speech | Mitigated | Live and practice use general English plus 42 keyterms covering AI, virtual-assistant and remote-work tools, Paystack/Flutterwave/NYSC/Naira and common acronyms. This improves recognition but cannot remove an accent; the UI and docs do not claim otherwise. |
 | 67 | Client-side noise suppression degrades accuracy | Dropped or clipped words | Accepted | No filter was added. Deepgram's own guidance says suppression clips quiet and accented speech and that Nova-3 handles noisy, far-field audio; the reasoning is documented in the README and GUIDE. |
 | 68 | Overlay set to 10% opacity or 8 px text | Panel unreadable | Accepted | Sliders are user-controlled, values are clamped, and the panel can be dragged back. Drag the slider back in Settings to recover. |
@@ -141,8 +142,12 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 - macOS capture, permissions, microphone (TCC), Keychain and notarization need a real Mac run before
   macOS is called supported.
 - The overlay controls cover opacity, text size, width and height. There is no layout editor, multi-monitor auto-placement or per-question formatting.
-- Scanned PDFs still need OCR; pasting the text is the supported path.
+- Image-only PDFs are OCR'd on this PC; a scan that OCR cannot read is pasted instead. Real
+  scans, handwriting and rotated pages are unverified.
 - Practice scores are one model's opinion; there is no calibration against human interviewers.
+- The Windows installer must be built on Windows (the canvas native binary is platform-specific),
+  and the packaged smoke run (CV import, reconnect, zero-pixel capture) still needs a Windows
+  machine.
 - Payment collection, refunds, tax and receipts are manual. The app only verifies signed keys.
 - Licenses are not bound to a device or revocable offline. Revocation needs a server.
 

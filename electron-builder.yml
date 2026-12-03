@@ -1,15 +1,24 @@
 appId: com.interviewcoach.desktop
 productName: Interview Coach
+# Fails a Windows package unless @napi-rs/canvas installed the Windows canvas binary.
+afterPack: scripts/check-canvas.cjs
 directories:
   buildResources: resources
   output: release
 files:
   - out/**/*
+# OCR runs in worker threads and needs the native canvas binary outside the asar archive.
+asarUnpack:
+  - node_modules/tesseract.js/**
+  - node_modules/tesseract.js-core/**
+  - node_modules/@napi-rs/**
 extraResources:
   - from: resources/tray-win.png
     to: tray-win.png
   - from: resources/tray-light.png
     to: tray-light.png
+  - from: resources/tesseract
+    to: tesseract
 win:
   icon: resources/icon.png
   target:

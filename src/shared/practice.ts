@@ -100,6 +100,8 @@ export type PracticeTrend = {
   count: number;
   /** Average score per axis across the current window. */
   scores: PracticeScores;
+  /** Average score per axis across the previous window, or null without one. */
+  previousScores: PracticeScores | null;
   /** Mean of the four axis averages. */
   average: number;
   /** Mean of the previous window, or null when there is not one yet. */
@@ -116,19 +118,28 @@ export function practiceTrend(
   const current = sessions.slice(0, size);
   const previous = sessions.slice(size, size * 2);
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-  const axis = (key: keyof PracticeScores) =>
-    mean(current.map((session) => session.feedback.scores[key]));
+  const axis = (list: PracticeSession[], key: keyof PracticeScores) =>
+    mean(list.map((session) => session.feedback.scores[key]));
   const scores: PracticeScores = {
-    clarity: axis("clarity"),
-    structure: axis("structure"),
-    evidence: axis("evidence"),
-    brevity: axis("brevity"),
+    clarity: axis(current, "clarity"),
+    structure: axis(current, "structure"),
+    evidence: axis(current, "evidence"),
+    brevity: axis(current, "brevity"),
   };
+  const previousScores: PracticeScores | null = previous.length
+    ? {
+        clarity: axis(previous, "clarity"),
+        structure: axis(previous, "structure"),
+        evidence: axis(previous, "evidence"),
+        brevity: axis(previous, "brevity"),
+      }
+    : null;
   return {
     count: current.length,
     scores,
+    previousScores,
     average: mean(Object.values(scores)),
-    previousAverage: previous.length ? mean(previous.map((session) => averageScore(session.feedback))) : null,
+    previousAverage: previousScores ? mean(Object.values(previousScores)) : null,
   };
 }
 

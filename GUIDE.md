@@ -6,8 +6,8 @@ How to set the app up, run it in a live call, and get better answers out of it.
 
 1. Open **Settings** from the tray.
 2. Paste a **Deepgram** key and a **Groq** key. Listening needs both; practice needs both.
-3. Import **Your CV** — PDF, DOCX, TXT or MD — or paste it. Scanned image-only PDFs have no text;
-   paste those instead.
+3. Import **Your CV** — PDF, DOCX, TXT or MD — or paste it. An image-only PDF has no text layer,
+   so the app reads its first eight pages with on-device OCR; if OCR finds nothing, paste the text.
 4. Fill **Your background** only with what the CV doesn't cover (notice period, location,
    constraints, role preferences). It is fallback context, not a second CV.
 5. Press **Test system audio** while a video is playing. It captures 2.5 s and reports the level;
@@ -102,8 +102,9 @@ Settings → **Practice**, one question at a time from the built-in sixteen or q
 4. Target 4s. A 5 usually means polished, not necessarily better; the scores are one model's
    opinion, not a hiring prediction.
 5. Review older sessions in the history (newest 50, encrypted, local-only) to spot the same weakness
-   repeating. Each row shows how long you spoke, and the trend line averages the newest five sessions
-   against the five before with your weakest axis. Delete sessions you don't need, or clear all.
+   repeating. Each row shows how long you spoke; the header shows your overall and per-axis averages
+   for the newest five sessions with the change from the five before, plus your weakest axis. Delete
+   sessions you don't need, or clear all.
 
 Practice is disabled while listening, so a live answer is never overwritten.
 
@@ -144,7 +145,8 @@ Practice is disabled while listening, so a live answer is never overwritten.
 | Answers ignore your experience | CV missing the fact, or both CV and background empty |
 | Answers miss a recent company fact | Research public facts off, or little public coverage |
 | Practice: no speech | Mic connected and allowed, then re-record |
-| CV import: no text | Scanned PDF; paste the text |
+| CV import: no text | OCR found nothing; paste the text |
+| CV import: "OCR failed: the native canvas library is missing from this build" | That installer was cross-built without the Windows canvas binary; use an installer built on Windows, or paste the text |
 | Overlay appears in a screen share | Use the current installed build and verify in the actual meeting app; a camera, capture card or remote control can still see it |
 | Overlay text too small or large | Settings → Overlay sliders |
 | Trial ended | Paste a license; the check is offline |

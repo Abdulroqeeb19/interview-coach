@@ -9,7 +9,7 @@ can be faked.
 | Feature | Status | What is still needed |
 |---|---|---|
 | Reconnect gap | Fixed | Socket queue drains in order before new audio; the reconnect gap buffer covers the whole retry window. |
-| CV grounding | Shipped | OCR for scanned PDFs, only if users ask. |
+| CV grounding | Shipped | OCR for image-only PDFs with bundled English data. |
 | Web research | Shipped with Groq browser search, a visible toggle and source domains under the answer | Search is public-fact only and the source list is unlinked text. |
 | Practice | Shipped with mic answers, AI scoring, encrypted history and your own questions | A real Mac microphone-permission run. |
 | Overlay controls | Shipped opacity, text size, width and height, stored locally | A layout editor, multi-monitor auto-placement and per-question formatting. |
@@ -179,13 +179,22 @@ file format can stay as the offline cache.
   result domains are shown under the answer in the overlay and Settings.
 - The answer prompt is written for speech: first person, contractions, varied sentence length, one
   concrete detail per bullet, no resume phrases or buzzwords.
-- Packaged Windows smoke tests imported a PDF, a DOCX and a 6,500-character TXT (capped to 6,000),
+- An image-only PDF is rasterized at 2x and read with Tesseract on this PC. The English language
+  data ships in the app and is copied to the user data folder on first use, so OCR needs no network.
+- Development smoke runs imported a PDF, a DOCX and a 6,500-character TXT (capped to 6,000),
   then generated an answer that cited the saved CV facts.
 
 **Challenges that remain**
 
-- **Scanned PDFs.** Image-only PDFs have no text layer. OCR is not bundled; import returns "No text
-  was found in that file… paste the text instead."
+- **Scanned PDFs.** Image-only PDFs have no text layer, so the app renders their first eight pages
+  on this PC and reads them with Tesseract using English data bundled in the installer (about 11 MB).
+  If OCR also finds nothing, import returns "No text was found in that file… paste the text
+  instead." Real scanned CVs, handwriting and OCR of a rotated page were not run here.
+- **Packaged Windows smoke run.** The packaged build could only be attempted here, on Linux.
+  `npm run package` stops at the `afterPack` check in `scripts/check-canvas.cjs` because
+  `@napi-rs/canvas` installed only the Linux binary, so it never reaches the NSIS wrapper (which
+  would also need `wine`). Building and running the installer on Windows — and re-running the
+  packaged CV import, reconnect and zero-pixel capture checks there — is still open.
 - **Legacy `.doc`.** Only DOCX is supported. Users must export to PDF/DOCX/TXT.
 - **Extraction quality.** Multi-column layouts can interleave lines. The user can edit the text
   before saving.
@@ -285,11 +294,15 @@ transcript and AI feedback, and review the encrypted local history.
 
 **What changed**
 
-- Backpressured audio now goes into the same bounded queue used before the socket opens
-  (`routeChunk`). On recovery the queue drains in order first, then the new chunk is sent; the old
-  `bufferedAmount` drop path is gone.
-- The socket queue is still capped at 50 chunks (~5 s) as a stuck-socket guard. At the cap the
-  oldest chunk is dropped.
+- Backpressured audio now goes into the same queue used before the socket opens (`routeChunk`).
+  On recovery a drain pump sends the queue in order, oldest first, as the socket frees room; the
+  old `bufferedAmount` drop path is gone.
+- The queue is bounded by the reconnect-gap byte budget (`gapLimit(sampleRate)`, about 40 s at
+  48 kHz), not a chunk count. A full gap flush therefore fits instead of being cut off at the old
+  5 s guard; only audio past that whole budget is dropped, oldest first.
+- The retry budget is reset only after a session has stayed open for 10 seconds (`afterDrop` in
+  `src/shared/reconnect.ts`). A socket that opens and closes at once, even if it transcribes,
+  uses up the three retries and ends in a fatal error instead of reconnecting forever.
 - The reconnect gap is held separately by `pushGap` and sized from the capture rate and the
   worst-case retry window: three retries (1 s, 2 s, 4 s) plus three 10 s open timeouts, about 40 s.
   At 48 kHz mono 16-bit that is about 3.8 MB. It is flushed in order on `onOpen`.
@@ -299,6 +312,6 @@ transcript and AI feedback, and review the encrypted local history.
 
 - If all three retries fail, the listener goes to `fatal` and stops capture. There is no session left
   to continue into; that is a deliberate bound, not a silent drop.
-- If a connected socket stays backpressured past the 50-chunk queue, the oldest queued audio is
+- If a connected socket stays backpressured past the whole gap budget, the oldest queued audio is
   dropped. A working socket drains well before that; the queue is the guard against unbounded
   memory.

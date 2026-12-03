@@ -3,7 +3,7 @@ import { openDeepgram, type DeepgramSession } from "./deepgram";
 import { keyFor } from "./store";
 import { generateAnswer, resetAnswer } from "./answers";
 import { isEntitled } from "./license";
-import { gapLimit, isReconnectable, pushGap, reconnectDelay } from "../shared/reconnect";
+import { afterDrop, gapLimit, isReconnectable, pushGap } from "../shared/reconnect";
 import { looksLikeQuestion } from "../shared/questions";
 import type { AnswerStatus, AudioTestResult, ErrorInfo, ListenerStatus } from "../shared/types";
 
@@ -11,7 +11,6 @@ const START_TIMEOUT_MS = 15_000;
 const TEST_START_TIMEOUT_MS = 10_000;
 const TEST_CAPTURE_MS = 2_500;
 const MAX_FINALS = 6;
-const MAX_RECONNECT_ATTEMPTS = 3;
 const ANSWER_DEBOUNCE_MS = 900;
 
 type TestRun = {
@@ -39,6 +38,8 @@ let reconnectTimer: NodeJS.Timeout | undefined;
 let reconnectAttempts = 0;
 let lastSampleRate = 0;
 let sessionOpen = false;
+/** When the current socket opened; the retry budget measures how long it stayed up. */
+let openedAt = 0;
 let gapAudio: Buffer[] = [];
 let answerTimer: NodeJS.Timeout | undefined;
 let pendingQuestion = "";
@@ -76,6 +77,7 @@ function resetReconnect(): void {
   reconnectAttempts = 0;
   lastSampleRate = 0;
   sessionOpen = false;
+  openedAt = 0;
   gapAudio = [];
 }
 
@@ -99,38 +101,45 @@ function fatal(error: ErrorInfo): ListenerStatus {
 function sessionLost(error: ErrorInfo): void {
   session = null;
   sessionOpen = false;
+  const openMs = openedAt ? Date.now() - openedAt : 0;
+  openedAt = 0;
   clearAnswerTimer();
   pendingQuestion = "";
   if (status.state !== "starting" && status.state !== "listening") return;
 
-  if (
-    isReconnectable(error.code) &&
-    reconnectAttempts < MAX_RECONNECT_ATTEMPTS &&
-    lastSampleRate > 0
-  ) {
-    reconnectAttempts += 1;
-    clearTimeout(reconnectTimer);
-    push({ ...status, reconnecting: true, error: null });
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = undefined;
-      if (status.state !== "starting" && status.state !== "listening") return;
-      openSession(lastSampleRate);
-    }, reconnectDelay(reconnectAttempts));
+  // A sustained session refills the budget; a socket that only opens and
+  // closes spends it, then the listener stops with this error.
+  const outcome = afterDrop({
+    attempts: reconnectAttempts,
+    reconnectable: isReconnectable(error.code),
+    sampleRate: lastSampleRate,
+    openMs,
+  });
+  reconnectAttempts = outcome.attempts;
+  if (outcome.delayMs === null) {
+    fatal(error);
     return;
   }
 
-  fatal(error);
+  clearTimeout(reconnectTimer);
+  push({ ...status, reconnecting: true, error: null });
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = undefined;
+    if (status.state !== "starting" && status.state !== "listening") return;
+    openSession(lastSampleRate);
+  }, outcome.delayMs);
 }
 
 function openSession(sampleRate: number): void {
   if (session || !sessionKey) return;
+  openedAt = 0;
   session = openDeepgram(sessionKey, sampleRate, {
     onOpen: () => {
       if (status.state !== "starting" && status.state !== "listening") return;
-      reconnectAttempts = 0;
       clearTimeout(reconnectTimer);
       reconnectTimer = undefined;
       sessionOpen = true;
+      openedAt = Date.now();
       // Flush in order so speech from the reconnect gap is transcribed after reconnect.
       const queued = gapAudio;
       gapAudio = [];

@@ -29,6 +29,9 @@ function prettyAccelerator(accelerator: string): string {
 
 const SCORE_LABELS = ["clarity", "structure", "evidence", "brevity"] as const;
 
+/** Formats a score change with an explicit sign so a flat axis reads "+0.0". */
+const signed = (value: number) => `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
+
 function describeMicError(error: unknown): string {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") {
@@ -687,7 +690,8 @@ export function Settings() {
             <h2 className="text-sm font-semibold text-white">Your CV</h2>
             <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
               Answers use your CV as the primary fact source. Import a PDF, DOCX, TXT or MD, or paste
-              the text. A scanned PDF without a text layer needs pasting instead.
+              the text. An image-only PDF is read on this PC with OCR; if that finds nothing, paste
+              the text instead.
             </p>
           </div>
           <span
@@ -1106,16 +1110,26 @@ export function Settings() {
             )}
           </div>
           {trend ? (
+            <>
             <p className="mt-1 text-[11.5px] text-zinc-500">
               Last {trend.count} {trend.count === 1 ? "session" : "sessions"}:{" "}
               <span className="text-zinc-300">{trend.average.toFixed(1)}/5</span>
               {trend.previousAverage !== null
-                ? ` (${trend.average - trend.previousAverage >= 0 ? "+" : ""}${(
-                    trend.average - trend.previousAverage
-                  ).toFixed(1)} vs earlier)`
+                ? ` (${signed(trend.average - trend.previousAverage)} vs earlier)`
                 : ""}{" "}
               · weakest {weakest}
             </p>
+            {trend.previousScores ? (
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500">
+                {SCORE_LABELS.map((key) => (
+                  <span key={key}>
+                    {key} <span className="text-zinc-300">{trend.scores[key].toFixed(1)}</span>{" "}
+                    ({signed(trend.scores[key] - trend.previousScores![key])})
+                  </span>
+                ))}
+              </p>
+            ) : null}
+            </>
           ) : null}
           {practiceHistory.length === 0 ? (
             <p className="mt-2 text-[11.5px] text-zinc-600">No sessions yet.</p>

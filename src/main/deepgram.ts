@@ -1,4 +1,5 @@
 import WebSocket from "ws";
+import { gapLimit } from "../shared/reconnect";
 import { addDeepgramVocabulary, DEEPGRAM_LANGUAGE } from "../shared/transcription";
 import type { ErrorInfo } from "../shared/types";
 
@@ -19,28 +20,54 @@ export type DeepgramSession = {
 
 const OPEN_TIMEOUT_MS = 10_000;
 const KEEPALIVE_MS = 8_000;
+const DRAIN_MS = 25;
 export const MAX_BUFFERED_BYTES = 1_000_000;
-export const MAX_QUEUED_CHUNKS = 50;
+/** Queue budget for a backed-up socket; it covers a whole reconnect gap at any capture rate. */
+export const MAX_QUEUED_BYTES = gapLimit(48_000);
 
 /**
- * Sends a chunk, holding it in the bounded queue when the socket cannot take
- * more yet. Backpressure never drops audio while a send can still succeed; the
- * queue drains in order as soon as `bufferedAmount` recovers.
+ * Sends audio in order. A chunk that arrives while the socket is backed up, or
+ * while earlier audio is still queued, waits in the queue. The queue is bounded
+ * by bytes, not by a chunk count, so flushing a long reconnect gap is not cut
+ * off at the socket's in-flight guard.
  */
 export function routeChunk(
   chunk: Buffer,
   state: { closed: boolean; open: boolean; bufferedAmount: number },
   queue: Buffer[],
   send: (chunk: Buffer) => void,
+  limitBytes = MAX_QUEUED_BYTES,
 ): void {
   if (state.closed) return;
-  if (state.open && state.bufferedAmount < MAX_BUFFERED_BYTES) {
-    for (const queued of queue.splice(0)) send(queued);
+  // The fast path keeps live audio flowing without touching the queue.
+  if (state.open && queue.length === 0 && state.bufferedAmount < MAX_BUFFERED_BYTES) {
     send(chunk);
     return;
   }
-  if (queue.length >= MAX_QUEUED_CHUNKS) queue.shift();
   queue.push(chunk);
+  let total = queue.reduce((sum, item) => sum + item.length, 0);
+  while (total > limitBytes && queue.length > 1) {
+    total -= queue.shift()!.length;
+  }
+  // A closed or backed-up socket keeps the queue for the drain pump.
+  if (state.open) drainQueue(state, queue, send);
+}
+
+/**
+ * Sends queued audio oldest-first while the socket has room, so a gap flush is
+ * paced instead of dropped. Returns how many chunks are still waiting.
+ */
+export function drainQueue(
+  state: { open: boolean; bufferedAmount: number },
+  queue: Buffer[],
+  send: (chunk: Buffer) => void,
+): number {
+  while (state.open && queue.length > 0 && state.bufferedAmount < MAX_BUFFERED_BYTES) {
+    const next = queue.shift()!;
+    send(next);
+    state.bufferedAmount += next.length;
+  }
+  return queue.length;
 }
 
 export function openDeepgram(
@@ -66,8 +93,32 @@ export function openDeepgram(
     headers: { Authorization: `Token ${key}` },
   });
   const queue: Buffer[] = [];
+  const queueLimit = gapLimit(sampleRate);
   let closed = false;
   let opened = false;
+  let drainTimer: NodeJS.Timeout | undefined;
+
+  /** Moves queued audio into the socket as it frees room, keeping reconnect order. */
+  function pump(): void {
+    if (closed || ws.readyState !== WebSocket.OPEN) return;
+    const left = drainQueue(
+      { open: true, bufferedAmount: ws.bufferedAmount },
+      queue,
+      (next) => ws.send(next),
+    );
+    if (left === 0) stopDrain();
+  }
+
+  function startDrain(): void {
+    if (drainTimer) return;
+    drainTimer = setInterval(pump, DRAIN_MS);
+    drainTimer.unref();
+  }
+
+  function stopDrain(): void {
+    clearInterval(drainTimer);
+    drainTimer = undefined;
+  }
 
   const openTimer = setTimeout(() => {
     fail({
@@ -86,6 +137,7 @@ export function openDeepgram(
     closed = true;
     clearTimeout(openTimer);
     clearInterval(keepalive);
+    stopDrain();
     queue.length = 0;
     try {
       ws.terminate();
@@ -99,8 +151,10 @@ export function openDeepgram(
     if (closed) return;
     opened = true;
     clearTimeout(openTimer);
-    for (const chunk of queue.splice(0)) ws.send(chunk);
     handlers.onOpen();
+    // Audio queued before the socket opened waits for the pump instead of being
+    // blasted at it ahead of the reconnect flush.
+    if (queue.length > 0) startDrain();
   });
 
   ws.on("message", (data) => {
@@ -171,13 +225,16 @@ export function openDeepgram(
     clearInterval(keepalive);
     if (closed) return;
     closed = true;
+    stopDrain();
+    queue.length = 0;
     handlers.onClose();
   });
 
   return {
     send(chunk) {
-      // Pre-open audio and a backed-up socket share one bounded queue, so the
-      // first words survive and a slow socket never silently eats a chunk.
+      // Pre-open audio and a backed-up socket share one queue bounded by the
+      // reconnect-gap budget, so a long gap flush is paced by the pump instead
+      // of being cut off at a chunk count.
       routeChunk(
         chunk,
         {
@@ -187,13 +244,16 @@ export function openDeepgram(
         },
         queue,
         (next) => ws.send(next),
+        queueLimit,
       );
+      if (queue.length > 0) startDrain();
     },
     close() {
       if (closed) return;
       closed = true;
       clearTimeout(openTimer);
       clearInterval(keepalive);
+      stopDrain();
       queue.length = 0;
       if (opened && ws.readyState === WebSocket.OPEN) {
         try {
