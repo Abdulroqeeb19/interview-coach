@@ -141,13 +141,15 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 
 - macOS capture, permissions, microphone (TCC), Keychain and notarization need a real Mac run before
   macOS is called supported.
-- The overlay controls cover opacity, text size, width and height. There is no layout editor, multi-monitor auto-placement or per-question formatting.
+- The overlay has opacity, text size, width and height sliders, drag-to-move, **Reset position**, placement on the display under the mouse when there is no usable saved spot, and re-clamping when a display changes (geometry tested in `src/shared/overlay-layout.test.ts`; not viewed on real multi-monitor hardware here). There is no per-question formatting.
 - Image-only PDFs are OCR'd on this PC; a scan that OCR cannot read is pasted instead. Real
   scans, handwriting and rotated pages are unverified.
 - Practice scores are one model's opinion; there is no calibration against human interviewers.
-- The Windows installer must be built on Windows (the canvas native binary is platform-specific),
-  and the packaged smoke run (CV import, reconnect, zero-pixel capture) still needs a Windows
-  machine.
+- The Windows installer is built on Windows by `.github/workflows/windows.yml`, which uploads
+  `release/*.exe`. Signing needs a code-signing certificate in the `WIN_CSC_LINK` and
+  `WIN_CSC_KEY_PASSWORD` secrets; until then the installer is unsigned. The packaged smoke run (CV
+  import with an image-only PDF, reconnect, zero-pixel capture) on that installer is still open:
+  the steps are in [WINDOWS-SMOKE.md](WINDOWS-SMOKE.md).
 - Payment collection, refunds, tax and receipts are manual. The app only verifies signed keys.
 - Licenses are not bound to a device or revocable offline. Revocation needs a server.
 

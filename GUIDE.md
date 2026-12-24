@@ -34,7 +34,8 @@ checked offline.
   `Ctrl+Shift+L`. The app hears system audio only — never your microphone — so a phone call or
   in-person interviewer is invisible to it.
 - Put the overlay on a second display or a screen corner, and confirm click-through is on so it
-  doesn't eat clicks.
+  doesn't eat clicks. Drag the panel to move it to another screen, or use **Reset position** in
+  Settings → Overlay to put it at the top of the screen your mouse is on.
 - Verify the panel is absent from the screen share in the meeting app you actually use. The overlay
   and Settings both use OS capture exclusion (Windows `WDA_EXCLUDEFROMCAPTURE`), but a camera, a
   hardware capture card or remote-control software with kernel access can still see them. If the

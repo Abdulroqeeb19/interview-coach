@@ -1,0 +1,47 @@
+name: Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build installer
+        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          # The afterPack hook scripts/check-canvas.cjs fails this step if the packaged app
+          # has no skia.win32-x64-msvc.node.
+          if ($env:CSC_LINK -and $env:CSC_KEY_PASSWORD) {
+            npm run package
+          } else {
+            # Empty signing env vars make electron-builder try to import a certificate.
+            Remove-Item Env:CSC_LINK -ErrorAction SilentlyContinue
+            Remove-Item Env:CSC_KEY_PASSWORD -ErrorAction SilentlyContinue
+            $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
+            npm run package
+          }
+      - name: Check the canvas binary is unpacked
+        shell: pwsh
+        run: |
+          $binary = "release/win-unpacked/resources/app.asar.unpacked/node_modules/@napi-rs/canvas-win32-x64-msvc/skia.win32-x64-msvc.node"
+          if (-not (Test-Path $binary)) { throw "Missing $binary" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interview-coach-windows
+          path: |
+            release/*.exe
+          if-no-files-found: error

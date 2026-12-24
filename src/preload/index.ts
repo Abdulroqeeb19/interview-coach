@@ -13,6 +13,7 @@ const api: Api = {
   saveSettings: (patch) => ipcRenderer.invoke("settings:save", patch),
   importCv: () => ipcRenderer.invoke("cv:import"),
   toggleOverlay: () => ipcRenderer.invoke("overlay:toggle"),
+  resetOverlayPosition: () => ipcRenderer.invoke("overlay:reset"),
   startListening: () => ipcRenderer.invoke("listen:start"),
   stopListening: () => ipcRenderer.invoke("listen:stop"),
   toggleListening: () => ipcRenderer.invoke("listen:toggle"),

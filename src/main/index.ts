@@ -68,6 +68,7 @@ import {
   overlayForCapture,
   overlayIsVisible,
   overlayWindow,
+  resetOverlayPosition,
   showOverlay,
   toggleOverlay,
 } from "./windows";
@@ -335,6 +336,10 @@ function registerIpc(): void {
     return view;
   });
 
+  ipcMain.handle("overlay:reset", () => {
+    resetOverlayPosition();
+    return true;
+  });
   ipcMain.handle("overlay:toggle", () => {
     const visible = toggleOverlay();
     refreshTray();

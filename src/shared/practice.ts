@@ -22,6 +22,13 @@ export const PRACTICE_QUESTIONS = [
 
 /** Newest sessions are kept; older ones are dropped. */
 export const PRACTICE_HISTORY_LIMIT = 50;
+/** Suggested answer length: two minutes, like a short interview answer. */
+export const PRACTICE_TARGET_MS = 2 * 60 * 1_000;
+
+/** True once a spoken answer has run past the suggested length. */
+export function isOverTarget(elapsedMs: number, targetMs = PRACTICE_TARGET_MS): boolean {
+  return Math.max(0, elapsedMs) >= targetMs;
+}
 export const MAX_PRACTICE_ANSWER_CHARS = 4_000;
 export const MAX_PRACTICE_DURATION_MS = 60 * 60 * 1_000;
 export const PRACTICE_TREND_WINDOW = 5;

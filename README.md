@@ -130,8 +130,9 @@ this PC. Practice uses the same accent and vocabulary settings as live listening
   Deepgram once, and never written to disk.
 - The transcript, scores and improvement are stored encrypted on this PC. The newest 50 sessions are
   kept; delete one or clear all from the same card. Practice history is never synced.
-- Each session records how long you spoke. History shows the length and per-axis averages for the
-  newest five sessions with the change from the five before, plus your weakest axis.
+- Each session records how long you spoke. While recording, a timer counts up against a two-minute
+  target and turns amber when an answer runs over it. History shows the length and per-axis averages
+  for the newest five sessions with the change from the five before, plus your weakest axis.
 - Scores are AI feedback, not a hiring prediction, and are labelled that way in the app.
 - **Suggest bullets** runs the question through the live answer coach without recording.
 - Practice needs both keys and is disabled while listening so a live answer is not overwritten.
@@ -171,8 +172,14 @@ package unless the unpacked app carries `skia.win32-x64-msvc.node`, and an insta
 read an image-only PDF. The app then stops with "OCR failed: the native canvas library is missing from
 this build. Paste the text instead." Cross-builds also need `wine` for the NSIS wrapper.
 
-Manual checks for the installed Windows build (CV import with an image-only PDF, reconnect, zero-pixel
-capture): [WINDOWS-SMOKE.md](WINDOWS-SMOKE.md).
+- CI: `.github/workflows/windows.yml` runs typecheck and tests on a `windows-latest` runner and builds
+  the installer (manual run or a `v*` tag), then uploads `release/*.exe`. Set `WIN_CSC_LINK` and
+  `WIN_CSC_KEY_PASSWORD` as repository secrets to sign the installer (a base64 `.pfx` certificate and
+  its password); without them the artifact is unsigned. The job also checks that
+  `skia.win32-x64-msvc.node` is unpacked in the build.
+- Run [WINDOWS-SMOKE.md](WINDOWS-SMOKE.md) on the installer you plan to share (CV import with an
+  image-only PDF, reconnect, zero-pixel capture). The `SMOKE_*` hooks skip packaged builds, so these
+  checks are manual.
 
 ## Troubleshooting
 
@@ -226,7 +233,9 @@ capture): [WINDOWS-SMOKE.md](WINDOWS-SMOKE.md).
   listening and clears the transcript.
 - Overlay opacity, text size, width and height are under Settings → **Overlay**. Values are clamped
   (10-100%, 8-24 px, 240-600 × 200-800 px), stored on this PC and not synced. Resizing keeps the
-  panel inside the current display.
+  panel inside the current display. Drag the panel to move it. On a first run (or when the saved
+  spot is off every screen) it opens at the top of the display under your mouse. **Reset position**
+  moves it back there, and removing or resizing a display re-clamps it.
 - There is no server, so the app cannot see an attacker's IP, ban an address, scan for malware or
   detect a screen recorder. Those need a hosted service or OS-level antivirus and are not faked.
   Local hardening is sandboxed renderers, denied navigation, encrypted keys and OS capture

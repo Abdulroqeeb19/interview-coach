@@ -151,6 +151,7 @@ export type Api = {
   saveSettings(patch: SettingsPatch): Promise<SettingsView>;
   importCv(): Promise<CvImport | null>;
   toggleOverlay(): Promise<boolean>;
+  resetOverlayPosition(): Promise<boolean>;
   startListening(): Promise<ListenerStatus>;
   stopListening(): Promise<ListenerStatus>;
   toggleListening(): Promise<ListenerStatus>;

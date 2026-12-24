@@ -12,7 +12,7 @@ can be faked.
 | CV grounding | Shipped | OCR for image-only PDFs with bundled English data. |
 | Web research | Shipped with Groq browser search, a visible toggle and source domains under the answer | Search is public-fact only and the source list is unlinked text. |
 | Practice | Shipped with mic answers, AI scoring, encrypted history and your own questions | A real Mac microphone-permission run. |
-| Overlay controls | Shipped opacity, text size, width and height, stored locally | A layout editor, multi-monitor auto-placement and per-question formatting. |
+| Overlay controls | Shipped opacity, text size, width and height, drag to move, Reset position, placement on the display under the mouse and re-clamp on display changes, stored locally | Per-question formatting. |
 | Accent and role coverage | General English, 42 keyterms and six AI/VA/remote practice questions | Deepgram publishes no Nigerian-English locale; residual accent errors remain. |
 | Screen-share hiding | Overlay and Settings use OS capture exclusion; panic hides both | Cameras, capture cards, mirror drivers and kernel remote control can still see the screen. |
 | Abuse response | Local hardening only | IP bans, malware scanning, anti-debugging and revocation need a server or OS antivirus and are not faked. |
@@ -193,8 +193,10 @@ file format can stay as the offline cache.
 - **Packaged Windows smoke run.** The packaged build could only be attempted here, on Linux.
   `npm run package` stops at the `afterPack` check in `scripts/check-canvas.cjs` because
   `@napi-rs/canvas` installed only the Linux binary, so it never reaches the NSIS wrapper (which
-  would also need `wine`). Building and running the installer on Windows — and re-running the
-  packaged CV import, reconnect and zero-pixel capture checks there — is still open. The steps are in
+  would also need `wine`). `.github/workflows/windows.yml` now builds the installer on a real
+  `windows-latest` runner and uploads `release/*.exe` (signed only when the `WIN_CSC_LINK` and
+  `WIN_CSC_KEY_PASSWORD` secrets are set). Running that installer through the packaged CV import,
+  reconnect and zero-pixel capture checks on a Windows machine is still open. The steps are in
   [WINDOWS-SMOKE.md](WINDOWS-SMOKE.md).
 - **Legacy `.doc`.** Only DOCX is supported. Users must export to PDF/DOCX/TXT.
 - **Extraction quality.** Multi-column layouts can interleave lines. The user can edit the text
@@ -255,6 +257,11 @@ transcript and AI feedback, and review the encrypted local history.
   receives the font size over `settings:changed`.
 - Settings shows sliders. Releasing the pointer, an arrow key or blur saves; values are local and
   excluded from folder sync.
+- Drag to move saves the position 400 ms after the move. **Reset position** in Settings moves the
+  panel to the top of the display under the mouse. A new install, or a saved position that is off
+  every screen, opens on the display under the mouse. Removing or resizing a display re-clamps the
+  panel into the nearest work area. `clampToWorkArea` and `defaultOverlayPosition` are tested in
+  `src/shared/overlay-layout.test.ts`; multi-monitor behaviour was not viewed on hardware.
 
 **Residual risk**
 

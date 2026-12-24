@@ -1,6 +1,7 @@
 import { BrowserWindow, desktopCapturer, screen } from "electron";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
+import { clampToWorkArea, defaultOverlayPosition } from "../shared/overlay-layout";
 import { isClickThrough, overlayPosition, saveOverlayPosition, overlaySettings } from "./store";
 
 let overlay: BrowserWindow | null = null;
@@ -34,13 +35,20 @@ function load(win: BrowserWindow, hash: string): void {
   }
 }
 
+/** First home of the overlay: the top of the display under the mouse, so it opens on the call's screen. */
 function defaultPosition(): { x: number; y: number } {
-  const { workArea } = screen.getPrimaryDisplay();
-  const { width, height } = overlaySettings();
-  return {
-    x: Math.round(workArea.x + (workArea.width - width) / 2),
-    y: workArea.y + 24,
-  };
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  return defaultOverlayPosition(overlaySettings(), workArea);
+}
+
+let watchingDisplays = false;
+
+/** Re-clamps the overlay when a display is removed or its size changes. */
+function watchDisplays(): void {
+  if (watchingDisplays) return;
+  watchingDisplays = true;
+  screen.on("display-removed", applyOverlaySettings);
+  screen.on("display-metrics-changed", applyOverlaySettings);
 }
 
 function savedPositionIsUsable(
@@ -114,6 +122,7 @@ async function smokeCapture(win: BrowserWindow, target: string | undefined): Pro
 
 export function createOverlayWindow(showOnReady = true): BrowserWindow {
   if (overlay) return overlay;
+  watchDisplays();
 
   const saved = overlayPosition();
   const { width, height, opacity } = overlaySettings();
@@ -304,8 +313,16 @@ export function applyOverlaySettings(): void {
   const bounds = overlay.getBounds();
   const { workArea } = screen.getDisplayMatching(bounds);
   // Resizing near an edge must not push the panel off-screen.
-  const x = Math.max(workArea.x, Math.min(bounds.x, workArea.x + workArea.width - width));
-  const y = Math.max(workArea.y, Math.min(bounds.y, workArea.y + workArea.height - height));
+  const { x, y } = clampToWorkArea(bounds, { width, height }, workArea);
   overlay.setOpacity(opacity);
   overlay.setBounds({ x, y, width, height });
+}
+
+/** Moves the overlay to the default spot on the display under the mouse, and saves it there. */
+export function resetOverlayPosition(): void {
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const { width, height } = overlaySettings();
+  const { x, y } = defaultOverlayPosition({ width, height }, workArea);
+  overlay?.setBounds({ x, y, width, height });
+  saveOverlayPosition(x, y);
 }

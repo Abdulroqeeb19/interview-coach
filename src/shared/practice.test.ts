@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   averageScore,
+  isOverTarget,
   MAX_CUSTOM_QUESTIONS,
   MAX_PRACTICE_ANSWER_CHARS,
   MAX_PRACTICE_DURATION_MS,
@@ -8,6 +9,7 @@ import {
   parsePracticeFeedback,
   PRACTICE_HISTORY_LIMIT,
   PRACTICE_QUESTIONS,
+  PRACTICE_TARGET_MS,
   practiceTrend,
   readTranscript,
   sanitizeCustomQuestions,
@@ -203,5 +205,19 @@ describe("readTranscript", () => {
     expect(readTranscript(null)).toBe("");
     expect(readTranscript({ results: {} })).toBe("");
     expect(readTranscript({ results: { channels: [{ alternatives: [] }] } })).toBe("");
+  });
+});
+
+describe("isOverTarget", () => {
+  it("is false until the answer reaches the two-minute target", () => {
+    expect(PRACTICE_TARGET_MS).toBe(120_000);
+    expect(isOverTarget(0)).toBe(false);
+    expect(isOverTarget(PRACTICE_TARGET_MS - 1)).toBe(false);
+    expect(isOverTarget(PRACTICE_TARGET_MS)).toBe(true);
+    expect(isOverTarget(PRACTICE_TARGET_MS * 2)).toBe(true);
+  });
+
+  it("treats a negative time as zero", () => {
+    expect(isOverTarget(-5_000)).toBe(false);
   });
 });

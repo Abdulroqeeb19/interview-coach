@@ -13,7 +13,9 @@ import {
   MAX_CUSTOM_QUESTIONS,
   MAX_PRACTICE_QUESTION_CHARS,
   averageScore,
+  isOverTarget,
   PRACTICE_QUESTIONS,
+  PRACTICE_TARGET_MS,
   practiceTrend,
 } from "../../shared/practice";
 import { answerLines, deepgramCost, formatCost, formatElapsed } from "../../shared/format";
@@ -206,6 +208,14 @@ export function Settings() {
       setDeepgram("");
       setGroq("");
     });
+  }
+
+  async function resetOverlayPosition() {
+    try {
+      await window.api.resetOverlayPosition();
+    } catch (error) {
+      setNotice({ kind: "error", text: describe(error) });
+    }
   }
 
   async function toggleOverlay() {
@@ -543,6 +553,8 @@ export function Settings() {
   const practice = view.practice;
   const recording = practice.state === "recording";
   const trend = practiceTrend(practiceHistory);
+  const practiceElapsedMs = recording && practice.startedAt ? Math.max(0, now - practice.startedAt) : 0;
+  const practiceOverTarget = isOverTarget(practiceElapsedMs);
   const weakest = trend
     ? SCORE_LABELS.reduce(
         (low, key) => (trend.scores[key] < trend.scores[low] ? key : low),
@@ -922,6 +934,17 @@ export function Settings() {
             {practiceLabel}
           </span>
         </div>
+
+        {recording && (
+          <p
+            className={`mt-3 font-mono text-[12px] ${practiceOverTarget ? "text-amber-300" : "text-zinc-400"}`}
+          >
+            {formatElapsed(practiceElapsedMs)} ·{" "}
+            {practiceOverTarget
+              ? `Over the ${formatElapsed(PRACTICE_TARGET_MS)} target`
+              : `Target ${formatElapsed(PRACTICE_TARGET_MS)}`}
+          </p>
+        )}
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <select
@@ -1308,18 +1331,31 @@ export function Settings() {
 
         <div className="mt-4 flex items-center justify-between gap-6 border-t border-white/5 pt-4">
           <p className="text-[13px]">{view.overlayVisible ? "Overlay is visible" : "Overlay is hidden"}</p>
-          <button
-            type="button"
-            onClick={toggleOverlay}
-            className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10"
-          >
-            {view.overlayVisible ? "Hide" : "Show"}
-          </button>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={resetOverlayPosition}
+              disabled={busy}
+              className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+            >
+              Reset position
+            </button>
+            <button
+              type="button"
+              onClick={toggleOverlay}
+              className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12.5px] font-medium transition-colors hover:bg-white/10"
+            >
+              {view.overlayVisible ? "Hide" : "Show"}
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 space-y-3 border-t border-white/5 pt-4">
           <p className="text-[12px] leading-relaxed text-zinc-500">
-            Size and opacity apply to the live overlay when you release a slider.
+            Drag the panel to move it. On a new install it opens at the top of the screen your mouse is
+            on, then returns to where you left it. Reset position moves it back to the top of the
+            screen your mouse is on. Size and opacity apply to the live overlay when you release a
+            slider.
           </p>
 
           <div>
