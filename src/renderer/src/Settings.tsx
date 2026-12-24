@@ -61,6 +61,7 @@ export function Settings() {
   const [cvBusy, setCvBusy] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [practiceQuestion, setPracticeQuestion] = useState<string>(PRACTICE_QUESTIONS[0]);
+  const [followUpQuestion, setFollowUpQuestion] = useState<string | null>(null);
   const [licenseDraft, setLicenseDraft] = useState("");
   const [syncFolder, setSyncFolder] = useState<string | null>(null);
   const [syncPassphrase, setSyncPassphrase] = useState("");
@@ -154,9 +155,11 @@ export function Settings() {
 
   useEffect(() => {
     if (!view) return;
+    if (practiceQuestion === followUpQuestion) return;
     if ([...view.customQuestions, ...PRACTICE_QUESTIONS].includes(practiceQuestion)) return;
+    setFollowUpQuestion(null);
     setPracticeQuestion(view.customQuestions[0] ?? PRACTICE_QUESTIONS[0]);
-  }, [view?.customQuestions, practiceQuestion]);
+  }, [view?.customQuestions, practiceQuestion, followUpQuestion]);
 
   useEffect(() => {
     if (view?.listener.state !== "listening" && view?.practice.state !== "recording") return;
@@ -436,6 +439,14 @@ export function Settings() {
     recorderRef.current = null;
   }
 
+  function practiceFollowUp(question: string): void {
+    if (!view) return;
+    if (![...view.customQuestions, ...PRACTICE_QUESTIONS].includes(question)) {
+      setFollowUpQuestion(question);
+    }
+    setPracticeQuestion(question);
+  }
+
   async function cancelRecording() {
     discardRef.current = true;
     recorderRef.current?.stop();
@@ -583,6 +594,13 @@ export function Settings() {
     height: view.overlayHeight,
   };
   const sync = view.sync;
+  const setupItems = [
+    { label: "Deepgram key", done: view.hasDeepgramKey },
+    { label: "Groq key", done: view.hasGroqKey },
+    { label: "Audio test", done: testResult?.ok === true },
+    { label: "CV import", done: view.cv.trim().length > 0 },
+  ];
+  const setupDone = setupItems.filter((item) => item.done).length;
 
   return (
     <div className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-8 py-8 text-zinc-200">
@@ -605,6 +623,46 @@ export function Settings() {
           {notice.text}
         </p>
       )}
+
+      <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Setup checklist</h2>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
+              Four checks before your first call. The audio test passes when you run Test system
+              audio below.
+            </p>
+          </div>
+          <span
+            className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] ${
+              setupDone === setupItems.length
+                ? "border-[#7cffb2]/40 text-[#7cffb2]"
+                : "border-white/10 text-zinc-400"
+            }`}
+          >
+            {setupDone} of {setupItems.length} done
+          </span>
+        </div>
+        <ul className="mt-4 space-y-1.5">
+          {setupItems.map((item) => (
+            <li
+              key={item.label}
+              className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[12.5px]"
+            >
+              <span className="text-zinc-200">{item.label}</span>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[11px] ${
+                  item.done
+                    ? "border-[#7cffb2]/40 text-[#7cffb2]"
+                    : "border-amber-400/40 text-amber-300"
+                }`}
+              >
+                {item.done ? "Done" : "Not done"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
         <div className="flex items-start justify-between gap-4">
@@ -955,6 +1013,11 @@ export function Settings() {
             aria-label="Practice question"
             className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[12px] outline-none focus:border-[#7cffb2]/60 disabled:opacity-50"
           >
+            {followUpQuestion && (
+              <optgroup label="Follow-up">
+                <option value={followUpQuestion}>{followUpQuestion}</option>
+              </optgroup>
+            )}
             {view.customQuestions.length > 0 && (
               <optgroup label="Your questions">
                 {view.customQuestions.map((question) => (
@@ -1109,6 +1172,24 @@ export function Settings() {
               <span className="text-zinc-500">Improve: </span>
               {practice.session.feedback.improvement}
             </p>
+            {practice.session.feedback.followUp && (
+              <div className="mt-3 border-t border-white/5 pt-2">
+                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">
+                  Follow-up question
+                </p>
+                <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-200">
+                  {practice.session.feedback.followUp}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => practiceFollowUp(practice.session!.feedback.followUp)}
+                  disabled={practiceBusy || previewing || busy || active || starting}
+                  className="mt-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
+                >
+                  Practice this follow-up
+                </button>
+              </div>
+            )}
             <p className="mt-2 text-[10.5px] text-zinc-600">AI feedback, not a hiring prediction.</p>
           </div>
         )}
@@ -1191,6 +1272,11 @@ export function Settings() {
                     <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">
                       Improve: {session.feedback.improvement}
                     </p>
+                    {session.feedback.followUp && (
+                      <p className="mt-1 text-[12px] leading-relaxed text-zinc-400">
+                        Follow-up: {session.feedback.followUp}
+                      </p>
+                    )}
                   </details>
                 </li>
               ))}

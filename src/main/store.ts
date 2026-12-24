@@ -8,7 +8,8 @@ import {
   normalizeAccelerator,
   type HotkeyAction,
 } from "../shared/hotkeys";
-import type { SyncPayload } from "../shared/sync";
+import type { SyncFields, SyncField, SyncPayload } from "../shared/sync";
+import { SYNC_FIELDS } from "../shared/sync";
 import { MAX_CV_CHARS } from "../shared/cv";
 import { sanitizeCustomQuestions, sanitizePracticeHistory } from "../shared/practice";
 import type { KeyName, PracticeSession, PublicSettings, OverlaySettings } from "../shared/types";
@@ -32,6 +33,7 @@ type Stored = {
   deviceId: string;
   sync: { folder: string; passphrase: string } | null;
   syncDirty: boolean;
+  syncFields: SyncFields;
 };
 
 const DEFAULTS: Stored = {
@@ -52,6 +54,7 @@ const DEFAULTS: Stored = {
   deviceId: "",
   sync: null,
   syncDirty: false,
+  syncFields: {},
 };
 
 const MAX_PROFILE_CHARS = 2_000;
@@ -130,6 +133,7 @@ export function initSettings(filePath?: string): void {
       deviceId: typeof raw.deviceId === "string" ? raw.deviceId : "",
       sync: readSync(raw.sync),
       syncDirty: raw.syncDirty === true,
+      syncFields: readSyncFields(raw.syncFields),
     };
     resetCaches();
   } catch {
@@ -170,6 +174,22 @@ function readSync(raw: unknown): Stored["sync"] {
   return { folder: input.folder, passphrase: input.passphrase };
 }
 
+function readSyncFields(raw: unknown): SyncFields {
+  if (!raw || typeof raw !== "object") return {};
+  const input = raw as Record<string, unknown>;
+  const out: SyncFields = {};
+  for (const field of SYNC_FIELDS) {
+    const value = input[field];
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) out[field] = Math.round(value);
+  }
+  return out;
+}
+
+function markFieldChanged(field: SyncField): void {
+  state.syncFields[field] = Date.now();
+  state.syncDirty = true;
+}
+
 function persist(): void {
   mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
@@ -203,7 +223,7 @@ async function setKey(name: KeyName, value: string | null): Promise<void> {
 
 export function setClickThrough(value: boolean): void {
   state.clickThrough = value;
-  state.syncDirty = true;
+  markFieldChanged("clickThrough");
   persist();
 }
 
@@ -408,7 +428,9 @@ export async function applyPatch(patch: unknown): Promise<void> {
   }
 
   if ("hotkeys" in input || "profile" in input || "cv" in input) {
-    state.syncDirty = true;
+    if ("hotkeys" in input) markFieldChanged("hotkeys");
+    if ("profile" in input) markFieldChanged("profile");
+    if ("cv" in input) markFieldChanged("cv");
     persist();
   }
 }
@@ -450,6 +472,17 @@ export function deviceId(): string {
 
 export function syncDirty(): boolean {
   return state.syncDirty;
+}
+
+export function syncFields(): SyncFields {
+  return { ...state.syncFields };
+}
+
+/** Records a field as edited locally without changing the dirty flag. */
+export function touchSyncField(field: SyncField): void {
+  if (state.syncFields[field]) return;
+  state.syncFields[field] = Date.now();
+  persist();
 }
 
 export function setSyncDirty(value: boolean): void {
@@ -504,6 +537,7 @@ export async function applySynced(payload: SyncPayload): Promise<{ hotkeysChange
   cvLoaded = true;
   state.clickThrough = payload.clickThrough;
   state.hotkeys = { ...payload.hotkeys };
+  state.syncFields = payload.fields ? { ...payload.fields } : {};
   persist();
   return { hotkeysChanged: JSON.stringify(hotkeyConfig()) !== before };
 }

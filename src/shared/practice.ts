@@ -30,6 +30,7 @@ export function isOverTarget(elapsedMs: number, targetMs = PRACTICE_TARGET_MS): 
   return Math.max(0, elapsedMs) >= targetMs;
 }
 export const MAX_PRACTICE_ANSWER_CHARS = 4_000;
+export const MAX_FOLLOW_UP_CHARS = 200;
 export const MAX_PRACTICE_DURATION_MS = 60 * 60 * 1_000;
 export const PRACTICE_TREND_WINDOW = 5;
 export const MAX_CUSTOM_QUESTIONS = 20;
@@ -89,7 +90,12 @@ export function parsePracticeFeedback(raw: string): PracticeFeedback | null {
     typeof input.improvement === "string" ? input.improvement.trim().slice(0, 300) : "";
   if (!improvement) return null;
 
-  return { scores, improvement };
+  const followUp =
+    typeof input.followUp === "string"
+      ? input.followUp.trim().replace(/\s+/g, " ").slice(0, MAX_FOLLOW_UP_CHARS)
+      : "";
+
+  return { scores, improvement, followUp };
 }
 
 export function averageScore(feedback: PracticeFeedback): number {
@@ -174,6 +180,7 @@ function sanitizeSession(input: unknown): PracticeSession | null {
             evidence: scores.evidence,
             brevity: scores.brevity,
             improvement: feedback.improvement,
+            followUp: feedback.followUp,
           }),
         )
       : null;

@@ -48,10 +48,20 @@ app
     assert((await publicSettings()).cv === "Remote CV marker", "remote CV was not applied");
     assert(status.state === "idle" && !status.conflict, `remote pull failed: ${status.error}`);
 
-    // Both sides changed: the local copy is kept and the remote one wins.
+    // Both sides changed the same field: the conflict copy holds the local edit and the newer remote one wins.
     await applyPatch({ profile: "Local edit after sync" });
     const changed = decryptSync(fs.readFileSync(file, "utf8"), PASSPHRASE);
-    fs.writeFileSync(file, encryptSync({ ...changed, profile: "Second remote profile" }, PASSPHRASE));
+    fs.writeFileSync(
+      file,
+      encryptSync(
+        {
+          ...changed,
+          profile: "Second remote profile",
+          fields: { ...changed.fields, profile: Date.now() + 10_000 },
+        },
+        PASSPHRASE,
+      ),
+    );
     status = await syncNow();
     assert(status.conflict, "conflict copy was not reported");
     const conflicts = fs.readdirSync(cloud).filter((name) => name.includes(".conflict-"));
@@ -62,6 +72,26 @@ app
       "conflict copy does not hold the local edit",
     );
     assert((await publicSettings()).profile === "Second remote profile", "remote profile did not win");
+
+    // Different fields changed on each side: both edits survive the merge.
+    await applyPatch({ cv: "Local CV after sync" });
+    const current = decryptSync(fs.readFileSync(file, "utf8"), PASSPHRASE);
+    fs.writeFileSync(
+      file,
+      encryptSync(
+        {
+          ...current,
+          profile: "Remote profile kept",
+          fields: { ...current.fields, profile: Date.now() + 20_000 },
+        },
+        PASSPHRASE,
+      ),
+    );
+    status = await syncNow();
+    const merged = await publicSettings();
+    assert(merged.profile === "Remote profile kept", "newer remote profile was not applied");
+    assert(merged.cv === "Local CV after sync", "local CV edit was lost during the merge");
+    assert(status.state === "idle" && !status.error, `merge failed: ${status.error}`);
 
     // A second device with the wrong passphrase must not overwrite the file.
     let rejected = false;

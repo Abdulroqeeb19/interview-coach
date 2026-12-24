@@ -2,7 +2,7 @@ import { dialog } from "electron";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { SYNC_FILE, type SyncPayload, type SyncStatus } from "../shared/sync";
+import { SYNC_FILE, mergeSyncPayload, type SyncPayload, type SyncStatus } from "../shared/sync";
 import {
   applySynced,
   cvText,
@@ -14,6 +14,8 @@ import {
   setSyncDirty,
   syncConfig,
   syncDirty,
+  syncFields,
+  touchSyncField,
 } from "./store";
 import { decryptSync, encryptSync } from "./sync-file";
 
@@ -57,6 +59,7 @@ async function localPayload(): Promise<SyncPayload> {
     version: 1,
     updatedAt: Date.now(),
     device: deviceId(),
+    fields: syncFields(),
     profile: await profileText(),
     cv: await cvText(),
     clickThrough: isClickThrough(),
@@ -84,7 +87,8 @@ function stopPolling(): void {
 
 /**
  * Reads the folder copy when it changed, then writes the local copy when this device has
- * unsynced edits. When both sides changed, the local copy is kept as a conflict file.
+ * unsynced edits. When both sides changed, the changes are merged field by field, and a
+ * conflict copy of the local copy is saved in case the same field changed on both sides.
  */
 export async function syncNow(): Promise<SyncStatus> {
   const folder = status.folder;
@@ -106,10 +110,17 @@ export async function syncNow(): Promise<SyncStatus> {
           "The sync file could not be decrypted. Check the passphrase, or delete the file to start fresh.",
         );
       }
-      if (syncDirty()) conflict = writeConflictCopy(folder, await localPayload());
-      const result = await applySynced(payload);
-      setSyncDirty(false);
-      lastHash = remoteHash;
+      let merged: SyncPayload = payload;
+      let pushMerged = false;
+      if (syncDirty()) {
+        const local = await localPayload();
+        conflict = writeConflictCopy(folder, local);
+        merged = mergeSyncPayload(local, payload);
+        pushMerged = true;
+      }
+      const result = await applySynced(merged);
+      setSyncDirty(pushMerged);
+      if (!pushMerged) lastHash = remoteHash;
       status = { ...status, lastSyncedAt: Date.now() };
       applied(result.hotkeysChanged);
     }
@@ -169,7 +180,10 @@ export async function enableSync(folder: string, secret: string): Promise<SyncSt
   passphrase = trimmed;
   lastHash = "";
   // Keep this device's current settings on the first run instead of silently replacing them.
-  setSyncDirty((await profileText()).trim().length > 0 || (await cvText()).trim().length > 0);
+  const [profile, cv] = await Promise.all([profileText(), cvText()]);
+  if (profile.trim().length > 0) touchSyncField("profile");
+  if (cv.trim().length > 0) touchSyncField("cv");
+  setSyncDirty(profile.trim().length > 0 || cv.trim().length > 0);
   status = { enabled: true, folder: resolved, state: "idle", error: null, lastSyncedAt: null, conflict: null };
   startPolling();
   return syncNow();

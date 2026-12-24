@@ -130,17 +130,17 @@ Settings and **Your background** were local-only.
 - The passphrase is stored encrypted by the system credential store, so it is not retyped.
 - The folder is polled every five seconds. A changed file is decrypted and applied; a local change
   is written with a temp file and rename.
-- If both sides changed, the remote copy wins and the local copy is written as
-  `interview-coach-sync.conflict-<time>-<device>.json`. A wrong passphrase or damaged file stops the
-  sync instead of overwriting it.
-- `npm run check:sync` covers encryption, remote apply, the conflict copy and the wrong-passphrase
-  guard.
+- If both sides changed, the app merges field by field (background, CV, click-through, hotkeys).
+  The newer edit wins per field, and the local copy is still saved as
+  `interview-coach-sync.conflict-<time>-<device>.json` in case the same field changed on both sides.
+  A wrong passphrase or damaged file stops the sync instead of overwriting it.
+- `mergeSyncPayload` is tested in `src/shared/sync.test.ts`. `npm run check:sync` covers encryption,
+  remote apply, the conflict copy, per-field merge and the wrong-passphrase guard.
 
 **Challenges that remain**
 
-- **Conflict resolution is whole-file, not a merge.** The user keeps both versions but must copy
-  fields across by hand. Field-level merge needs a base revision per field and is not worth it for a
-  few settings.
+- **Timestamps decide ties.** Per-field merge compares each device's edit time, so clock skew can
+  pick the wrong side for a field edited on both devices. The conflict copy still holds the loser.
 - **Clock skew.** The file carries `updatedAt` for display only; change detection uses a content
   hash, so a wrong clock does not cause false writes.
 - **PII.** The CV and background are personal data. They leave the machine only when the user turns
@@ -238,8 +238,9 @@ transcript and AI feedback, and review the encrypted local history.
   hardware. `NSMicrophoneUsageDescription` ships in the bundle.
 - **Subjective scoring.** One model's opinion, uncalibrated against human interviewers. It is
   labelled as AI feedback, not a hiring prediction.
-- **Question bank can now grow.** Add your own questions; there is still no timer, follow-up
-  question or interview simulation.
+- **Question bank can now grow.** Add your own questions. Each scored answer gets one follow-up
+  question, and a button starts a recording of that follow-up. There is still no full interview
+  simulation.
 - **Answer length.** Recordings over 25 MB are rejected with a hint; there is no streaming upload.
 
 **Risks**

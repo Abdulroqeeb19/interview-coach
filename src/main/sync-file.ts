@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { MAX_CV_CHARS } from "../shared/cv";
 import { HOTKEY_ACTIONS, normalizeAccelerator, type HotkeyAction } from "../shared/hotkeys";
-import type { SyncPayload } from "../shared/sync";
+import type { SyncFields, SyncPayload } from "../shared/sync";
+import { SYNC_FIELDS } from "../shared/sync";
 
 const FORMAT = "interview-coach-sync";
 const MAX_PROFILE_CHARS = 2_000;
@@ -49,6 +50,18 @@ function sanitizeHotkeys(input: unknown): Partial<Record<HotkeyAction, string>> 
   return out;
 }
 
+function sanitizeFields(input: unknown): SyncFields | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const out: SyncFields = {};
+  for (const field of SYNC_FIELDS) {
+    const value = (input as Record<string, unknown>)[field];
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+      out[field] = Math.round(value);
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** Returns null for a wrong passphrase, a damaged file or an unexpected shape. */
 export function decryptSync(text: string, passphrase: string): SyncPayload | null {
   try {
@@ -82,10 +95,12 @@ export function decryptSync(text: string, passphrase: string): SyncPayload | nul
     ) {
       return null;
     }
+    const fields = sanitizeFields(payload.fields);
     return {
       version: 1,
       updatedAt: payload.updatedAt,
       device: typeof payload.device === "string" ? payload.device.slice(0, 32) : "",
+      ...(fields ? { fields } : {}),
       profile: payload.profile.slice(0, MAX_PROFILE_CHARS),
       cv: typeof payload.cv === "string" ? payload.cv.slice(0, MAX_CV_CHARS) : "",
       clickThrough: payload.clickThrough,

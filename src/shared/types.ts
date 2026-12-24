@@ -102,6 +102,8 @@ export type PracticeScores = {
 export type PracticeFeedback = {
   scores: PracticeScores;
   improvement: string;
+  /** One follow-up question for the answer; empty for sessions scored before this existed. */
+  followUp: string;
 };
 
 export type PracticeSession = {

@@ -33,6 +33,7 @@ function session(id: string): PracticeSession {
     feedback: {
       scores: { clarity: 4, structure: 4, evidence: 3, brevity: 5 },
       improvement: "Add one number.",
+      followUp: "Can you say what you measured?",
     },
     durationMs: 42_000,
     createdAt: 1_700_000_000_000,
@@ -44,7 +45,32 @@ describe("parsePracticeFeedback", () => {
     expect(parsePracticeFeedback(GOOD)).toEqual({
       scores: { clarity: 4, structure: 3, evidence: 2, brevity: 5 },
       improvement: "Lead with the result, then the method.",
+      followUp: "",
     });
+  });
+
+  it("reads one follow-up question and defaults it to empty", () => {
+    const withFollowUp = JSON.stringify({
+      clarity: 4,
+      structure: 4,
+      evidence: 3,
+      brevity: 4,
+      improvement: "Add one number.",
+      followUp: "  Can you give an example of a time you cut latency?  ",
+    });
+    expect(parsePracticeFeedback(withFollowUp)?.followUp).toBe(
+      "Can you give an example of a time you cut latency?",
+    );
+    expect(parsePracticeFeedback(GOOD)?.followUp).toBe("");
+    const long = JSON.stringify({
+      clarity: 4,
+      structure: 4,
+      evidence: 3,
+      brevity: 4,
+      improvement: "Add one number.",
+      followUp: "q".repeat(500),
+    });
+    expect(parsePracticeFeedback(long)?.followUp).toHaveLength(200);
   });
 
   it("accepts fenced JSON and rounds fractional scores", () => {
@@ -132,6 +158,15 @@ describe("sanitizePracticeHistory", () => {
     expect(sanitizePracticeHistory(null)).toEqual([]);
     expect(sanitizePracticeHistory({})).toEqual([]);
   });
+
+  it("keeps a saved follow-up and defaults old sessions to empty", () => {
+    const old = { ...session("old") } as Record<string, unknown>;
+    old.feedback = { scores: { clarity: 4, structure: 4, evidence: 3, brevity: 5 }, improvement: "Add one number." };
+    expect(sanitizePracticeHistory([session("new"), old])).toMatchObject([
+      { id: "new", feedback: { followUp: "Can you say what you measured?" } },
+      { id: "old", feedback: { followUp: "" } },
+    ]);
+  });
 });
 
 describe("practiceTrend", () => {
@@ -143,6 +178,7 @@ describe("practiceTrend", () => {
       feedback: {
         scores: { clarity: 5, structure: 4, evidence: 4, brevity: 5 },
         improvement: "Keep it.",
+        followUp: "",
       },
     }));
     const earlier = Array.from({ length: 5 }, (_, index) => ({
@@ -151,6 +187,7 @@ describe("practiceTrend", () => {
       feedback: {
         scores: { clarity: 3, structure: 3, evidence: 3, brevity: 3 },
         improvement: "Add evidence.",
+        followUp: "",
       },
     }));
     const trend = practiceTrend([...recent, ...earlier]);
