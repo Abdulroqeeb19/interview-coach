@@ -171,6 +171,9 @@ package unless the unpacked app carries `skia.win32-x64-msvc.node`, and an insta
 read an image-only PDF. The app then stops with "OCR failed: the native canvas library is missing from
 this build. Paste the text instead." Cross-builds also need `wine` for the NSIS wrapper.
 
+Manual checks for the installed Windows build (CV import with an image-only PDF, reconnect, zero-pixel
+capture): [WINDOWS-SMOKE.md](WINDOWS-SMOKE.md).
+
 ## Troubleshooting
 
 - **`NotReadableError` / "Windows could not open system audio"** — set the correct default playback

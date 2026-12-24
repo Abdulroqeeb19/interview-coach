@@ -194,7 +194,8 @@ file format can stay as the offline cache.
   `npm run package` stops at the `afterPack` check in `scripts/check-canvas.cjs` because
   `@napi-rs/canvas` installed only the Linux binary, so it never reaches the NSIS wrapper (which
   would also need `wine`). Building and running the installer on Windows — and re-running the
-  packaged CV import, reconnect and zero-pixel capture checks there — is still open.
+  packaged CV import, reconnect and zero-pixel capture checks there — is still open. The steps are in
+  [WINDOWS-SMOKE.md](WINDOWS-SMOKE.md).
 - **Legacy `.doc`.** Only DOCX is supported. Users must export to PDF/DOCX/TXT.
 - **Extraction quality.** Multi-column layouts can interleave lines. The user can edit the text
   before saving.
