@@ -18,7 +18,7 @@ Desktop commit used for `src/shared`: `d3da15ec904f9f503d49066b4fc73f64b0dc2c66`
 - Docs: `README.md`, `docs/AUDIO-PROBE.md`, `docs/DEVICE-SMOKE.md`,
   `docs/ANDROID-ARCHITECTURE.md` (same as the root doc).
 - CI workflow: `.github/workflows/android.yml` (ubuntu-latest: npm install,
-  typecheck, Vitest, `./gradlew assembleDebug`, uploads the debug APK).
+  typecheck, Vitest, `gradle assembleDebug`, uploads the debug APK).
 
 ## Android tooling in the workspace
 
@@ -75,8 +75,9 @@ Build notes:
 5. **What is not verified:**
    - Real phone behavior (all of the above).
    - The GitHub Actions workflow result is tracked in the chat report. The first
-     branch push omitted `package-lock.json` (too large for the commit tool), so
-     CI runs `npm install`. Locally `npm ci` passed.
+     branch push omitted `package-lock.json` and `gradle-wrapper.jar` (too large
+     for the commit tool), so CI runs `npm install` and `gradle assembleDebug`.
+     Locally `npm ci` and `./gradlew assembleDebug` passed.
 
 ## Next steps (after you confirm)
 

@@ -45,8 +45,12 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.4.1
+
       - name: Build probe APK
-        run: ./gradlew assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon
         working-directory: mobile/android
 
       - uses: actions/upload-artifact@v4
