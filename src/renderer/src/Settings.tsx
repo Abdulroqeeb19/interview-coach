@@ -594,6 +594,7 @@ export function Settings() {
     height: view.overlayHeight,
   };
   const sync = view.sync;
+  const practiceSession = practice.state === "done" ? practice.session : null;
   const setupItems = [
     { label: "Deepgram key", done: view.hasDeepgramKey },
     { label: "Groq key", done: view.hasGroqKey },
@@ -629,8 +630,8 @@ export function Settings() {
           <div>
             <h2 className="text-sm font-semibold text-white">Setup checklist</h2>
             <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">
-              Four checks before your first call. The audio test passes when you run Test system
-              audio below.
+              Checks before your first call. Run Test system audio below; that check resets when
+              you reopen the app.
             </p>
           </div>
           <span
@@ -650,13 +651,7 @@ export function Settings() {
               className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[12.5px]"
             >
               <span className="text-zinc-200">{item.label}</span>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[11px] ${
-                  item.done
-                    ? "border-[#7cffb2]/40 text-[#7cffb2]"
-                    : "border-amber-400/40 text-amber-300"
-                }`}
-              >
+              <span className={`text-[11px] ${item.done ? "text-[#7cffb2]" : "text-amber-300"}`}>
                 {item.done ? "Done" : "Not done"}
               </span>
             </li>
@@ -1147,13 +1142,13 @@ export function Settings() {
           </div>
         )}
 
-        {practice.state === "done" && practice.session && (
+        {practiceSession && (
           <div className="mt-3 rounded-lg border border-white/10 bg-black/30 px-3 py-2">
             <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">
-              Your answer · {formatElapsed(practice.session.durationMs)}
+              Your answer · {formatElapsed(practiceSession.durationMs)}
             </p>
             <p className="mt-1 whitespace-pre-wrap text-[12.5px] leading-relaxed text-zinc-200">
-              {practice.session.answer}
+              {practiceSession.answer}
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {SCORE_LABELS.map((key) => (
@@ -1163,26 +1158,26 @@ export function Settings() {
                 >
                   <p className="text-[10px] uppercase tracking-[0.08em] text-zinc-500">{key}</p>
                   <p className="text-[13px] font-semibold text-[#7cffb2]">
-                    {practice.session?.feedback.scores[key]}/5
+                    {practiceSession.feedback.scores[key]}/5
                   </p>
                 </div>
               ))}
             </div>
             <p className="mt-3 text-[12px] leading-relaxed text-zinc-300">
               <span className="text-zinc-500">Improve: </span>
-              {practice.session.feedback.improvement}
+              {practiceSession.feedback.improvement}
             </p>
-            {practice.session.feedback.followUp && (
+            {practiceSession.feedback.followUp && (
               <div className="mt-3 border-t border-white/5 pt-2">
                 <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">
                   Follow-up question
                 </p>
                 <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-200">
-                  {practice.session.feedback.followUp}
+                  {practiceSession.feedback.followUp}
                 </p>
                 <button
                   type="button"
-                  onClick={() => practiceFollowUp(practice.session!.feedback.followUp)}
+                  onClick={() => practiceFollowUp(practiceSession.feedback.followUp)}
                   disabled={practiceBusy || previewing || busy || active || starting}
                   className="mt-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[12px] font-medium transition-colors hover:bg-white/10 disabled:opacity-40"
                 >
