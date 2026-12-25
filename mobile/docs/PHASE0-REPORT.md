@@ -91,7 +91,7 @@ Build notes:
 Rough estimate for the full app (one developer, with tests and docs):
 
 - Core (Keystore setup, Deepgram/Groq services in Kotlin, coach mode with overlay
-  and answer bullets, streaming UI, reconnect/queue): 3 to 4 days.
+  and answer bullets, reconnect/queue): 3 to 4 days.
 - CV import (PDF/DOCX/TXT/MD, OCR for image PDFs on device), practice mode,
   history, license screen: 2 to 3 days.
 - Folder sync (Android folder picker, encryption, merge, 5 s polling): 1 to 2 days.
