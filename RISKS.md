@@ -149,9 +149,9 @@ check exist in this repo; "Mitigated" means the failure is detectable and the us
 - Practice scores are one model's opinion; there is no calibration against human interviewers.
   Each scored answer now gets one follow-up question that the user can record next.
 - The Windows installer is built on Windows by `.github/workflows/windows.yml`, which uploads
-  `release/*.exe`. A manual run on `main` (run `51659732196`, commit `70699d7`) passed and
-  produced the artifact. That commit includes the setup checklist, practice follow-up and
-  per-field sync merge changes.
+  `release/*.exe`. A manual run on `main` (run `51700035132`, commit `dfe9702`) passed and
+  produced the artifact. That commit includes the setup checklist and follow-up card cleanup,
+  the practice follow-up and the per-field sync merge changes.
   Signing needs a code-signing certificate in the `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` secrets;
   until then the installer is unsigned. The packaged smoke run (CV import with an image-only PDF,
   reconnect, zero-pixel capture) on that installer is still open: the steps are in
