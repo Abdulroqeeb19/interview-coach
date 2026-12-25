@@ -40,16 +40,13 @@ Limits of the probe:
 
 ```bash
 cd mobile
-npm install
+npm ci
 npm run typecheck
 npm test
 cd android
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
-
-If `gradlew` says the wrapper jar is missing, install Gradle 9.4.1 and run
-`gradle wrapper` once, or run `gradle assembleDebug` in `mobile/android`.
 
 Build for a phone without Metro (bundles the JS; signed with the debug key, not
 for release to users):
@@ -68,15 +65,13 @@ The CI workflow builds the same debug APK.
 
 ## CI
 
-`.github/workflows/android.yml` runs on `ubuntu-latest`: npm install, typecheck,
-Vitest tests, and `gradle assembleDebug` (Gradle 9.4.1 via setup-gradle). It
+`.github/workflows/android.yml` runs on `ubuntu-latest`: npm ci, typecheck,
+Vitest tests, and `./gradlew assembleDebug` (Gradle 9.4.1 via setup-gradle). It
 uploads the debug APK as an artifact.
 
-The first commit of this branch does not include `package-lock.json` or
-`gradle-wrapper.jar` (both too large for the commit tool), so the workflow uses
-`npm install` and does not use `./gradlew`. It also omits the xxxhdpi icons and
-the xxhdpi round icon; Android scales the smaller ones. It only runs when files
-under `mobile/` or the workflow itself change, or on manual dispatch.
+The branch includes `package-lock.json`, `gradle-wrapper.jar`, and all launcher
+icons, so CI uses `npm ci` and `./gradlew`. It only runs when files under
+`mobile/` or the workflow itself change, or on manual dispatch.
 
 ## Docs
 

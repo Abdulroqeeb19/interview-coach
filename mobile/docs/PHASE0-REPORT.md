@@ -17,8 +17,8 @@ Desktop commit used for `src/shared`: `d3da15ec904f9f503d49066b4fc73f64b0dc2c66`
 - `src/shared/*.ts` is an unchanged copy of the desktop folder (checked with `diff`).
 - Docs: `README.md`, `docs/AUDIO-PROBE.md`, `docs/DEVICE-SMOKE.md`,
   `docs/ANDROID-ARCHITECTURE.md` (same as the root doc).
-- CI workflow: `.github/workflows/android.yml` (ubuntu-latest: npm install,
-  typecheck, Vitest, `gradle assembleDebug`, uploads the debug APK).
+- CI workflow: `.github/workflows/android.yml` (ubuntu-latest: npm ci,
+  typecheck, Vitest, `./gradlew assembleDebug`, uploads the debug APK).
 
 ## Android tooling in the workspace
 
@@ -74,10 +74,10 @@ Build notes:
 4. **Installable APK:** `mobile/artifacts/InterviewCoachProbe-0.1.0-phase0.apk` (the release bundle build above). Install with `adb install -r InterviewCoachProbe-0.1.0-phase0.apk`.
 5. **What is not verified:**
    - Real phone behavior (all of the above).
-   - The GitHub Actions workflow result is tracked in the chat report. The first
-     branch push omitted `package-lock.json` and `gradle-wrapper.jar` (too large
-     for the commit tool), so CI runs `npm install` and `gradle assembleDebug`.
-     Locally `npm ci` and `./gradlew assembleDebug` passed.
+   - The GitHub Actions workflow result is tracked in the chat report. The branch now
+     includes `package-lock.json` and `gradle-wrapper.jar`, so CI uses `npm ci`
+     and `./gradlew assembleDebug`. Locally `npm ci` and `./gradlew assembleDebug`
+     passed.
 
 ## Next steps (after you confirm)
 
