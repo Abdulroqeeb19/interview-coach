@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Button, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { Button, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { AppSettings, SettingsPatch } from "../app/store";
 import { MAX_CV_CHARS } from "../shared/cv";
 import {
@@ -19,7 +19,6 @@ export function SettingsScreen({ settings, onSave }: Props) {
   const [groqKey, setGroqKey] = useState(settings.groqKey);
   const [cv, setCv] = useState(settings.cv);
   const [profile, setProfile] = useState(settings.profile);
-  const [webResearch, setWebResearch] = useState(settings.webResearch);
   const [customQuestions, setCustomQuestions] = useState(settings.customQuestions);
   const [newQuestion, setNewQuestion] = useState("");
   const [message, setMessage] = useState("");
@@ -41,7 +40,6 @@ export function SettingsScreen({ settings, onSave }: Props) {
         groqKey,
         cv,
         profile,
-        webResearch,
         customQuestions,
       });
       setMessage("Saved.");
@@ -98,17 +96,6 @@ export function SettingsScreen({ settings, onSave }: Props) {
         multiline
         autoCapitalize="sentences"
       />
-
-      <Text style={common.heading}>Answer coach</Text>
-      <View style={[common.row, { justifyContent: "space-between" }]}>
-        <Text style={[common.status, { flex: 1 }]}>Research public facts on the web</Text>
-        <Switch value={webResearch} onValueChange={setWebResearch} />
-      </View>
-      <Text style={common.note}>
-        When on, Groq may search public company, role and product facts. The prompt keeps your
-        name, contact details, CV and background out of search queries. Turn it off for local
-        facts only.
-      </Text>
 
       <Text style={common.heading}>Custom practice questions</Text>
       <Text style={common.note}>

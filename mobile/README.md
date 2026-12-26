@@ -18,7 +18,7 @@ The desktop Electron app stays in the repository root. This folder does not chan
   one follow-up question, **Practice this follow-up**, and local history.
 - **History tab**: newest 50 sessions, recent average, delete one or clear all.
 - **Settings tab**: Deepgram key, Groq key, CV text, optional background text,
-  web-research toggle, custom practice questions.
+  custom practice questions.
 - **License tab**: 14-day trial on first launch and offline Ed25519 license keys,
   same token format and public key as the desktop app. Listening and practice are
   blocked when the trial ends and no valid key is saved.

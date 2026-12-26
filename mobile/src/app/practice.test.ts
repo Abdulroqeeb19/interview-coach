@@ -42,7 +42,6 @@ describe("prompt builders", () => {
       transcript: "Tell me about a launch.",
       cv: "Shipped v2 in 2025.",
       profile: "Based in Lagos.",
-      webResearch: false,
     });
     expect(messages).toHaveLength(2);
     expect(messages[0]?.content).toContain("live interview coach");
@@ -50,17 +49,6 @@ describe("prompt builders", () => {
     expect(user).toContain("Tell me about a launch.");
     expect(user).toContain("Shipped v2 in 2025.");
     expect(user).toContain("Based in Lagos.");
-    expect(user).toContain("Web research: off");
-  });
-
-  it("says web research is on when the toggle is on", () => {
-    const messages = buildAnswerMessages({
-      transcript: "Q",
-      cv: "",
-      profile: "",
-      webResearch: true,
-    });
-    expect(messages[1]?.content).toContain("Web research: on");
   });
 
   it("asks Groq for JSON scores for question and answer", () => {

@@ -59,7 +59,6 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
       cv: s.cv,
       profile: s.profile,
       groqKey: s.groqKey,
-      webResearch: s.webResearch,
       entitled: entitledRef.current,
     });
     if (id !== requestRef.current) return;
@@ -195,7 +194,6 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
       cv: s.cv,
       profile: s.profile,
       groqKey: s.groqKey,
-      webResearch: s.webResearch,
       entitled: entitledRef.current,
     }).then((result) => {
       if (id !== requestRef.current) return;
@@ -268,9 +266,6 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
               {"\u2022"} {bullet}
             </Text>
           ))}
-          {answer.sources.length ? (
-            <Text style={common.note}>Sources: {answer.sources.join(", ")}</Text>
-          ) : null}
         </View>
       ) : null}
       {answer && !answer.ok ? (

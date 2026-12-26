@@ -1,4 +1,4 @@
-import { answerLines, cleanAnswerText, extractSourceHosts } from "../shared/format";
+import { answerLines, cleanAnswerText } from "../shared/format";
 import type { ErrorInfo } from "../shared/types";
 import {
   buildAnswerMessages,
@@ -10,11 +10,9 @@ import {
 
 const FIRST_TOKEN_MS = 10_000;
 const TOTAL_MS = 30_000;
-const RESEARCH_FIRST_TOKEN_MS = 20_000;
-const RESEARCH_TOTAL_MS = 45_000;
 
 export type AnswerResult =
-  | { ok: true; question: string; text: string; bullets: string[]; sources: string[] }
+  | { ok: true; question: string; text: string; bullets: string[] }
   | { ok: false; question: string; error: ErrorInfo };
 
 export type GenerateAnswerInput = {
@@ -24,7 +22,6 @@ export type GenerateAnswerInput = {
   cv: string;
   profile: string;
   groqKey: string;
-  webResearch: boolean;
   entitled: boolean;
   fetchImpl?: typeof fetch;
 };
@@ -107,48 +104,33 @@ export async function generateAnswer(input: GenerateAnswerInput): Promise<Answer
     transcript,
     cv: input.cv,
     profile: input.profile,
-    webResearch: input.webResearch,
   });
-  const research = input.webResearch;
   const doFetch = input.fetchImpl ?? fetch;
   const controller = new AbortController();
   let timedOut = false;
-  const firstTimer = setTimeout(
-    () => {
-      timedOut = true;
-      controller.abort();
-    },
-    research ? RESEARCH_FIRST_TOKEN_MS : FIRST_TOKEN_MS,
-  );
-  const totalTimer = setTimeout(
-    () => {
-      timedOut = true;
-      controller.abort();
-    },
-    research ? RESEARCH_TOTAL_MS : TOTAL_MS,
-  );
+  const firstTimer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, FIRST_TOKEN_MS);
+  const totalTimer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, TOTAL_MS);
 
   try {
-    const request = (search: boolean) =>
-      doFetch(GROQ_URL, {
-        method: "POST",
-        signal: controller.signal,
-        headers: { Authorization: `Bearer ${input.groqKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: GROQ_MODEL,
-          stream: false,
-          temperature: 0.4,
-          max_tokens: 400,
-          reasoning_effort: "low",
-          messages,
-          ...(search ? { tools: [{ type: "browser_search" }] } : {}),
-        }),
-      });
-
-    let response = await request(research);
-    if (research && response.status === 400) {
-      response = await request(false);
-    }
+    const response = await doFetch(GROQ_URL, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { Authorization: `Bearer ${input.groqKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: GROQ_MODEL,
+        stream: false,
+        temperature: 0.4,
+        max_tokens: 400,
+        reasoning_effort: "low",
+        messages,
+      }),
+    });
     if (!response.ok) {
       return { ok: false, question: asked, error: errorForStatus(response.status) };
     }
@@ -170,9 +152,8 @@ export async function generateAnswer(input: GenerateAnswerInput): Promise<Answer
         },
       };
     }
-    const sources = extractSourceHosts(JSON.stringify(data));
     const bullets = answerLines(text).slice(0, 3);
-    return { ok: true, question: asked, text, bullets, sources };
+    return { ok: true, question: asked, text, bullets };
   } catch {
     clearTimeout(firstTimer);
     clearTimeout(totalTimer);

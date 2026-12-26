@@ -18,10 +18,8 @@ export const ANSWER_SYSTEM_PROMPT = [
   "Speak in full sentences. Avoid interviewer clichés such as 'passionate about', 'thrive in', 'leverage', 'fast-paced' and 'data-driven culture'.",
   "Say 'We cut deploys from 40 minutes to 6', not 'Responsible for deployment optimization'.",
   "Avoid stacked adjectives, lists inside a bullet, and long noun phrases.",
-  "Use the candidate's CV and background for their experience; never invent a role, number, project or feeling.",
-  "For public facts about the employer, role, product or industry, search the web when that makes the answer more accurate; state only what the results support.",
-  "Skip search for personal experience questions. Keep every search query to public topics only: no candidate name, contact details, CV or background text.",
-  "If a fact is missing or uncertain, give a truthful framework answer instead of making it up.",
+          "Use the candidate's CV and background for their experience; never invent a role, number, project or feeling.",
+        "If a fact is missing or uncertain, give a truthful framework answer instead of making it up.",
   "No markdown fences, headings or closing remarks.",
 ].join(" ");
 
@@ -31,7 +29,6 @@ export type AnswerMessageInput = {
   transcript: string;
   cv: string;
   profile: string;
-  webResearch: boolean;
 };
 
 /** Builds the same two-message prompt as the desktop answer coach. */
@@ -57,9 +54,6 @@ export function buildAnswerMessages(input: AnswerMessageInput): ChatMessage[] {
         "<<<",
         safe(background),
         ">>>",
-        input.webResearch
-          ? "Web research: on. Search only public topics, and never put the candidate's name, contact details, CV or background into a query."
-          : "Web research: off. Do not claim recent public facts; speak from the CV, background and stable general knowledge, and say when a public fact is uncertain.",
       ].join("\n"),
     },
   ];

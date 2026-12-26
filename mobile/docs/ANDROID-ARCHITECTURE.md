@@ -109,9 +109,9 @@ Native modules (Kotlin)
    shared keyterm list. Same reconnect rules as desktop: 3 retries (1 s, 2 s, 4 s),
    bounded in-memory audio queue, stop after a session that keeps dropping.
 4. Final transcript lines go to JS. JS runs shared `looksLikeQuestion`, waits 900 ms,
-   then calls Groq `openai/gpt-oss-120b` with the shared prompt, CV, background and
-   (if enabled) the web-research tool. New question cancels the answer in flight.
-5. Answer streams into the overlay. Sources list shows when search was used.
+   then calls Groq `openai/gpt-oss-120b` with the shared prompt, CV and background.
+   New question cancels the answer in flight.
+5. Answer bullets appear together. This build does not stream them word by word.
 6. Transcript stays in memory only. Stop, hide, or app close clears it.
 
 ### Practice flow

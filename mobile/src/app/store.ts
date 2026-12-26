@@ -13,7 +13,6 @@ export type AppSettings = {
   groqKey: string;
   cv: string;
   profile: string;
-  webResearch: boolean;
   customQuestions: string[];
   licenseToken: string;
   trialStartedAt: number;
@@ -26,7 +25,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   groqKey: "",
   cv: "",
   profile: "",
-  webResearch: true,
   customQuestions: [],
   licenseToken: "",
   trialStartedAt: 0,
@@ -48,7 +46,6 @@ export function sanitizeSettings(input: unknown): AppSettings {
     groqKey: cleanKey(raw.groqKey),
     cv: typeof raw.cv === "string" ? raw.cv.slice(0, MAX_CV_CHARS) : "",
     profile: typeof raw.profile === "string" ? raw.profile.slice(0, MAX_PROFILE_CHARS) : "",
-    webResearch: typeof raw.webResearch === "boolean" ? raw.webResearch : DEFAULT_SETTINGS.webResearch,
     customQuestions: sanitizeCustomQuestions(raw.customQuestions),
     licenseToken: typeof raw.licenseToken === "string" ? raw.licenseToken.slice(0, MAX_TOKEN_CHARS) : "",
     trialStartedAt,
