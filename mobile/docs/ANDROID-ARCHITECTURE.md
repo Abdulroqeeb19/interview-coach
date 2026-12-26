@@ -1,8 +1,16 @@
 # Interview Coach for Android: Architecture
 
-Status: Phase 0 audio probe built in `mobile/` (commit base: desktop `d3da15e`).
-The full app is not built yet. Device test results are pending. See
-`mobile/docs/AUDIO-PROBE.md` and `mobile/docs/DEVICE-SMOKE.md`.
+Status: Phase 0 audio probe passed build and CI; core coach and practice flow is
+built in `mobile/` (commit base: desktop `d3da15e`). Device test results are still
+pending. See `mobile/docs/AUDIO-PROBE.md` and `mobile/docs/DEVICE-SMOKE.md`.
+
+What is built now: tabs for Coach, Practice, History, Settings and License;
+Android Keystore-backed storage for keys, CV, background, license token and
+practice history; shared question detection, prompts, practice parsing and license
+format; mic and other-app audio capture; offline Ed25519 license check with the
+14-day trial. Answer bullets come from one non-streaming Groq call. Not built yet:
+PDF/DOCX CV import and OCR, overlay and quick settings tile, Deepgram reconnect
+across drops, and folder sync.
 
 Goal: a separate Android app that gives the core Interview Coach flow on a phone:
 live answers from the mic, practice with scored answers and a follow-up question,
@@ -174,6 +182,9 @@ Native modules (Kotlin)
 
 - Other-party audio capture (see section 1) — may not be possible for real calls.
 - Screen-share hiding — not possible as on Windows.
+- Built so far: core coach and practice (mic and other-app audio, Keystore store,
+  license/trial, history). Still open: CV file import and OCR, overlay and tile,
+  reconnect and queue, folder sync, answer streaming.
 - DOCX/PDF OCR quality on phone — unverified until tested on real files.
 - Vendor background restrictions (battery savers) may stop long listening sessions.
 - No signing certificate yet; debug APK only until one exists.

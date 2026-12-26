@@ -1,40 +1,60 @@
 # Interview Coach for Android
 
 Android app for Interview Coach, built with React Native (bare, TypeScript) and
-Kotlin native modules. **This build is the Phase 0 audio probe, not the full app.**
-
+Kotlin native modules. This build has the core coach and practice flow on a phone.
 The desktop Electron app stays in the repository root. This folder does not change it.
 
-## What is in this build (Phase 0)
+## What is in this build
 
 - `src/shared/` is a copy of the desktop `src/shared/*.ts` files (including tests),
   copied unchanged from desktop commit `d3da15ec904f9f503d49066b4fc73f64b0dc2c66`.
+- **Coach tab**: live transcript and three grounded answer bullets from Groq. The
+  source can be the phone microphone or other-app audio (Android 10+ with the
+  system screen-capture consent). It detects a question with the shared rules,
+  waits 900 ms, has **Answer now**, and **Preview an answer**. It shows full error
+  messages and hints.
+- **Practice tab**: built-in and custom questions, record with the microphone,
+  timer against the 2-minute target, transcript, four Groq scores, one improvement,
+  one follow-up question, **Practice this follow-up**, and local history.
+- **History tab**: newest 50 sessions, recent average, delete one or clear all.
+- **Settings tab**: Deepgram key, Groq key, CV text, optional background text,
+  web-research toggle, custom practice questions.
+- **License tab**: 14-day trial on first launch and offline Ed25519 license keys,
+  same token format and public key as the desktop app. Listening and practice are
+  blocked when the trial ends and no valid key is saved.
+- `android/app/src/main/java/com/interviewcoachprobe/SecureStoreModule.kt`: keys,
+  CV, background, license token and practice history are stored in one encrypted
+  value per key, with an AES-256-GCM key held by Android Keystore.
 - `src/probe/deepgram-url.ts` builds the Deepgram URL with the shared keyterms and
   settings, the same as the desktop `openDeepgram`.
 - `android/app/src/main/java/com/interviewcoachprobe/AudioProbeModule.kt` records
   16 kHz mono PCM with `AudioRecord` and sends it to Deepgram over a WebSocket from
   Kotlin. Audio never goes over the JS bridge. JS gets state, transcript and level
   events only.
-- Two sources can be tested on a phone:
-  - **Test microphone**: the phone microphone.
-  - **Test other-app audio**: `AudioPlaybackCapture` (Android 10+) after the user
+- Two audio sources:
+  - **Microphone (your voice)**: the phone microphone.
+  - **Other-app audio**: `AudioPlaybackCapture` (Android 10+) after the user
     accepts the system MediaProjection consent dialog. It requests media, game and
     unknown usage only. Phone call audio is not requested and Android blocks it.
     Many apps also block capture of their own audio (for example some meeting apps).
+    If the meeting runs on the phone, use speaker mode plus **Microphone**.
 
-Limits of the probe:
+Limits of this build:
 
-- No reconnect, no audio queue across reconnects, no foreground service for the
-  microphone, no Keystore. Those come in the full app.
-- The Deepgram key is held in memory only and is not logged or saved.
-- Transcript and audio stay in memory only.
+- Answer bullets arrive all at once from Groq, not word by word.
+- CV is pasted as text. PDF/DOCX file import and on-device OCR are not built yet.
+- No reconnect or audio queue across Deepgram drops yet.
+- No floating overlay, quick settings tile or folder sync yet. The app must stay in
+  front while it listens; the screen stays on.
+- Transcript and audio stay in memory only and are never saved.
+- Keys, CV, license and practice history stay on the phone only.
 
 ## Requirements for a local build
 
 - Node 22.11 or newer
 - JDK 17
 - Android SDK with platform `android-37.0`, build tools `37.0.0`, platform tools
-- A phone with Android 8.0+ (API 24+). Other-app audio capture needs Android 10+.
+- A phone with Android 10+ (API 29+). This is the minimum required version.
 
 ## Build and install (debug APK)
 

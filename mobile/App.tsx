@@ -1,210 +1,239 @@
 /**
- * Interview Coach Android: Phase 0 audio probe.
- * Checks two questions on a real phone:
- *  1. Does the microphone stream to Deepgram and return a transcript?
- *  2. Does AudioPlaybackCapture capture other apps' audio (media/game usage)?
+ * Interview Coach Android.
  *
- * Microphone and playback capture are tested separately. Audio is recorded and sent
- * to Deepgram in Kotlin. This screen only shows events. The key stays in memory and is
- * never logged or saved.
+ * Tabs: Coach (live mic or other-app audio, transcript, answer bullets), Practice
+ * (record, transcript, scores, follow-up), History, Settings and License.
+ * Audio is recorded and sent to Deepgram in Kotlin. Keys, CV, license and practice
+ * history are stored encrypted with Android Keystore on the phone.
  */
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Button,
+  ActivityIndicator,
+  Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
-import { buildDeepgramUrl } from "./src/probe/deepgram-url";
-import {
-  addProbeListener,
-  ensureProbePermissions,
-  isProbeAvailable,
-  ProbeEvent,
-  ProbeSource,
-  startMic,
-  startPlayback,
-  stopProbe,
-} from "./src/native/AudioProbe";
+import { activateLicense, isEntitled, licenseStatus } from "./src/app/license";
+import { createAppStore, type AppSettings, type AppStore, type SettingsPatch } from "./src/app/store";
+import { isSecureStoreAvailable, nativeSecureStore } from "./src/native/SecureStore";
+import { CoachScreen } from "./src/screens/CoachScreen";
+import { HistoryScreen } from "./src/screens/HistoryScreen";
+import { LicenseScreen } from "./src/screens/LicenseScreen";
+import { PracticeScreen } from "./src/screens/PracticeScreen";
+import { SettingsScreen } from "./src/screens/SettingsScreen";
+import type { PracticeSession } from "./src/shared/types";
+import { colors } from "./src/ui/common";
 
-type Line = { text: string; final: boolean };
+type Tab = "coach" | "practice" | "history" | "settings" | "license";
+
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: "coach", label: "Coach" },
+  { id: "practice", label: "Practice" },
+  { id: "history", label: "History" },
+  { id: "settings", label: "Settings" },
+  { id: "license", label: "License" },
+];
 
 export default function App() {
-  const [apiKey, setApiKey] = useState("");
-  const [status, setStatus] = useState("Idle");
-  const [source, setSource] = useState<ProbeSource | null>(null);
-  const [levelDb, setLevelDb] = useState<number | null>(null);
-  const [finals, setFinals] = useState<Line[]>([]);
-  const [interim, setInterim] = useState("");
-  const [events, setEvents] = useState<string[]>([]);
-  const linesRef = useRef<Line[]>([]);
-
-  const addEvent = useCallback((text: string) => {
-    const stamp = new Date().toLocaleTimeString();
-    setEvents((prev) => [`${stamp}  ${text}`, ...prev].slice(0, 40));
-  }, []);
+  const store: AppStore = useMemo(() => createAppStore(nativeSecureStore), []);
+  const [tab, setTab] = useState<Tab>("coach");
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [history, setHistory] = useState<PracticeSession[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [practiceSeed, setPracticeSeed] = useState<{ question: string; nonce: number }>({
+    question: "",
+    nonce: 0,
+  });
+  const practiceNonce = useRef(0);
 
   useEffect(() => {
-    const remove = addProbeListener((event: ProbeEvent) => {
-      if (event.type === "state") {
-        setSource(event.source);
-        setStatus(
-          `${event.state}${event.message ? `: ${event.message}` : ""} (${event.source === "mic" ? "microphone" : "other-app audio"})`,
-        );
-        addEvent(`state ${event.source} -> ${event.state}${event.message ? `: ${event.message}` : ""}`);
-      } else if (event.type === "level") {
-        setSource(event.source);
-        setLevelDb(event.levelDb);
-      } else if (event.type === "transcript") {
-        if (event.final) {
-          linesRef.current = [...linesRef.current, { text: event.text, final: true }];
-          setFinals(linesRef.current);
-          setInterim("");
-          addEvent(`final: ${event.text}`);
-        } else {
-          setInterim(event.text);
-        }
-      }
-    });
-    return remove;
-  }, [addEvent]);
-
-  const ready = isProbeAvailable();
-
-  const begin = useCallback(
-    async (which: ProbeSource) => {
-      const key = apiKey.trim();
-      if (!key) {
-        setStatus("Paste a Deepgram API key first.");
+    let cancelled = false;
+    (async () => {
+      if (!isSecureStoreAvailable()) {
+        setLoadError("SecureStore native module is not loaded in this build.");
         return;
       }
-      if (!ready) {
-        setStatus("The AudioProbe native module is not loaded in this build.");
-        return;
-      }
-      linesRef.current = [];
-      setFinals([]);
-      setInterim("");
-      setLevelDb(null);
-      const granted = await ensureProbePermissions();
-      if (!granted) {
-        setStatus("Microphone permission was denied.");
-        return;
-      }
-      setSource(which);
       try {
-        const url = buildDeepgramUrl(16_000);
-        if (which === "mic") {
-          setStatus("Starting microphone...");
-          await startMic(url, apiKey);
-        } else {
-          setStatus("Waiting for consent dialog...");
-          await startPlayback(url, apiKey);
-        }
+        const loaded = await store.load();
+        const sessions = await store.history();
+        if (cancelled) return;
+        setSettings(loaded);
+        setHistory(sessions);
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        setStatus(`Failed to start: ${message}`);
-        addEvent(`start failed: ${message}`);
+        if (cancelled) return;
+        setLoadError(error instanceof Error ? error.message : String(error));
       }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [store]);
+
+  const saveSettings = useCallback(
+    async (patch: SettingsPatch) => {
+      const next = await store.update(patch);
+      setSettings(next);
     },
-    [apiKey, ready, addEvent],
+    [store],
   );
 
-  const stop = useCallback(async () => {
+  const activate = useCallback(
+    async (token: string) => {
+      const trimmed = token.trim();
+      activateLicense(trimmed);
+      const next = await store.update({ licenseToken: trimmed });
+      setSettings(next);
+    },
+    [store],
+  );
+
+  const deleteSession = useCallback(
+    async (id: string) => {
+      try {
+        setHistory(await store.deleteSession(id));
+      } catch {
+        // The list stays as it was if storage fails.
+      }
+    },
+    [store],
+  );
+
+  const clearHistory = useCallback(async () => {
     try {
-      await stopProbe();
-      setStatus("Stopped");
-    } catch (error) {
-      setStatus(`Stop failed: ${String(error)}`);
+      setHistory(await store.clearHistory());
+    } catch {
+      // The list stays as it was if storage fails.
     }
+  }, [store]);
+
+  const openPracticeFollowUp = useCallback((question: string) => {
+    practiceNonce.current += 1;
+    setPracticeSeed({ question, nonce: practiceNonce.current });
+    setTab("practice");
   }, []);
+
+  if (loadError) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.center}>
+          <Text style={styles.error}>{loadError}</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!settings) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.center}>
+          <ActivityIndicator />
+          <Text style={styles.note}>Loading...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const status = licenseStatus(settings.licenseToken, settings.trialStartedAt);
+  const entitled = isEntitled(settings.licenseToken, settings.trialStartedAt);
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.title}>Interview Coach: audio probe</Text>
-        <Text style={styles.note}>
-          The key is kept in memory only and is never logged. Transcript and audio stay in
-          memory only. This is the Phase 0 risk test, not the full app.
+      <View style={styles.header}>
+        <Text style={styles.title}>Interview Coach</Text>
+        <Text style={styles.licenseLine}>
+          {status.state === "licensed"
+            ? `Licensed: ${status.plan ?? "plan"}`
+            : status.state === "trial"
+              ? `Trial: ${status.daysLeft} days left`
+              : "Trial ended"}
         </Text>
+      </View>
+      <View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+          {TABS.map((item) => (
+            <Pressable
+              key={item.id}
+              style={[styles.tab, tab === item.id && styles.tabActive]}
+              onPress={() => setTab(item.id)}
+            >
+              <Text style={[styles.tabText, tab === item.id && styles.tabTextActive]}>
+                {item.label}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
 
-        <Text style={styles.label}>Deepgram API key</Text>
-        <TextInput
-          style={styles.input}
-          value={apiKey}
-          onChangeText={setApiKey}
-          placeholder="Paste Deepgram key"
-          autoCapitalize="none"
-          autoCorrect={false}
-          secureTextEntry
-        />
-
-        <View style={styles.row}>
-          <Button title="Test microphone" onPress={() => begin("mic")} />
-          <Button title="Test other-app audio" onPress={() => begin("playback")} />
-          <Button title="Stop" onPress={stop} />
-        </View>
-        {!ready ? (
-          <Text style={styles.error}>AudioProbe native module is not loaded.</Text>
+      <View style={styles.body}>
+        {tab === "coach" ? (
+          <CoachScreen
+            settings={settings}
+            entitled={entitled}
+            onOpenSettings={() => setTab("settings")}
+            onOpenLicense={() => setTab("license")}
+          />
         ) : null}
-
-        <Text style={styles.status}>State: {status}</Text>
-        <Text style={styles.status}>
-          Source:{" "}
-          {source === "mic"
-            ? "microphone (your voice only)"
-            : source === "playback"
-              ? "this device's audio output (other apps; blocked by some apps, never phone calls)"
-              : "none"}
-        </Text>
-        <Text style={styles.status}>
-          Level: {levelDb === null ? "no reading yet" : `${levelDb.toFixed(1)} dBFS`}
-        </Text>
-
-        <Text style={styles.heading}>Transcript</Text>
-        {finals.length === 0 && !interim ? (
-          <Text style={styles.note}>No transcript yet.</Text>
+        {tab === "practice" ? (
+          <PracticeScreen
+            key={practiceSeed.nonce}
+            settings={settings}
+            store={store}
+            entitled={entitled}
+            initialQuestion={practiceSeed.question || undefined}
+            onOpenLicense={() => setTab("license")}
+            onHistoryChanged={setHistory}
+          />
         ) : null}
-        {finals.map((line, index) => (
-          <Text key={`${index}-${line.text}`} style={styles.finalLine}>
-            {line.text}
-          </Text>
-        ))}
-        {interim ? <Text style={styles.interimLine}>{interim}</Text> : null}
-
-        <Text style={styles.heading}>Events</Text>
-        {events.map((line, index) => (
-          <Text key={`${index}-${line}`} style={styles.eventLine}>
-            {line}
-          </Text>
-        ))}
-      </ScrollView>
+        {tab === "history" ? (
+          <HistoryScreen
+            sessions={history}
+            onDelete={deleteSession}
+            onClear={clearHistory}
+            onPracticeFollowUp={openPracticeFollowUp}
+          />
+        ) : null}
+        {tab === "settings" ? <SettingsScreen settings={settings} onSave={saveSettings} /> : null}
+        {tab === "license" ? (
+          <LicenseScreen
+            status={status}
+            tokenSaved={settings.licenseToken.length > 0}
+            onActivate={activate}
+          />
+        ) : null}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#ffffff" },
-  container: { padding: 16, gap: 8 },
-  title: { fontSize: 20, fontWeight: "700", color: "#111827" },
-  heading: { fontSize: 16, fontWeight: "600", marginTop: 12, color: "#111827" },
-  label: { fontSize: 13, color: "#374151", marginTop: 8 },
-  note: { fontSize: 12, color: "#6b7280" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    color: "#111827",
+  safe: { flex: 1, backgroundColor: colors.background },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 20 },
+  header: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8 },
-  status: { fontSize: 13, color: "#111827" },
-  error: { fontSize: 13, color: "#b91c1c" },
-  finalLine: { fontSize: 13, color: "#111827" },
-  interimLine: { fontSize: 13, color: "#6b7280", fontStyle: "italic" },
-  eventLine: { fontSize: 11, color: "#4b5563" },
+  title: { fontSize: 20, fontWeight: "700", color: colors.text },
+  licenseLine: { fontSize: 12, color: colors.muted },
+  tabs: { paddingHorizontal: 12, gap: 6, paddingVertical: 6 },
+  tab: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: colors.soft,
+  },
+  tabActive: { borderColor: colors.accent, backgroundColor: "#dbeafe" },
+  tabText: { fontSize: 13, color: colors.text },
+  tabTextActive: { color: colors.accent, fontWeight: "600" },
+  body: { flex: 1 },
+  note: { fontSize: 12, color: colors.muted },
+  error: { fontSize: 14, color: colors.error },
 });

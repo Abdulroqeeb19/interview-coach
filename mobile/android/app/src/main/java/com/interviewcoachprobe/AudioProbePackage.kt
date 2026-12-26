@@ -7,7 +7,7 @@ import com.facebook.react.uimanager.ViewManager
 
 class AudioProbePackage : ReactPackage {
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-    listOf(AudioProbeModule(reactContext))
+    listOf(AudioProbeModule(reactContext), SecureStoreModule(reactContext))
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
     emptyList()
