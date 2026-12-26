@@ -14,6 +14,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
@@ -117,6 +118,7 @@ class AudioProbeModule(reactContext: ReactApplicationContext) :
         promise.reject("mic-failed", "The microphone did not start recording.")
         return
       }
+      setKeepScreenOn(true)
       openSocket(url, apiKey, "mic")
       recorder = rec
       running = true
@@ -281,6 +283,7 @@ class AudioProbeModule(reactContext: ReactApplicationContext) :
         return
       }
       rec.startRecording()
+      setKeepScreenOn(true)
       openSocket(pendingUrl, pendingKey, "playback")
       recorder = rec
       running = true
@@ -501,7 +504,21 @@ class AudioProbeModule(reactContext: ReactApplicationContext) :
       } catch (_: Exception) {
       }
     }
+    setKeepScreenOn(false)
     synchronized(lock) { queue.clear() }
+  }
+
+  /** Keeps the phone screen on while the app listens or records; cleared on stop. */
+  private fun setKeepScreenOn(enabled: Boolean) {
+    val activity = reactApplicationContext.currentActivity ?: return
+    activity.runOnUiThread {
+      val window = activity.window ?: return@runOnUiThread
+      if (enabled) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      } else {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      }
+    }
   }
 
   private fun cleanupAfterFailure() {

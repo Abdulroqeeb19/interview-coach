@@ -41,8 +41,8 @@ class ProbeCaptureService : Service() {
         Notification.Builder(this)
       }
       val notification = builder
-        .setContentTitle("Interview Coach probe")
-        .setContentText("Capturing other-app audio for the probe")
+        .setContentTitle("Interview Coach")
+        .setContentText("Capturing other-app audio while listening")
         .setSmallIcon(android.R.drawable.ic_btn_speak_now)
         .setOngoing(true)
         .build()
