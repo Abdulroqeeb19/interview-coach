@@ -12,8 +12,9 @@ Desktop commit used for `src/shared`: `d3da15ec904f9f503d49066b4fc73f64b0dc2c66`
   JS receives state, level (dBFS) and transcript events only.
 - Other-app audio uses `AudioPlaybackCaptureConfiguration` with `USAGE_MEDIA`,
   `USAGE_GAME` and `USAGE_UNKNOWN` only, after the system MediaProjection consent
-  dialog. A minimal foreground service with type `mediaProjection` is started for
-  Android 14+.
+  dialog. A minimal foreground service with type `mediaProjection` starts for
+  Android 14+. The probe waits for the service to call `startForeground` before it
+  calls `getMediaProjection` with the consent result.
 - `src/shared/*.ts` is an unchanged copy of the desktop folder (checked with `diff`).
 - Docs: `README.md`, `docs/AUDIO-PROBE.md`, `docs/DEVICE-SMOKE.md`,
   `docs/ANDROID-ARCHITECTURE.md` (same as the root doc).

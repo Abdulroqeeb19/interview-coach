@@ -15,6 +15,12 @@ import android.os.IBinder
  * Phase 0 probe only; the full app has its own listening service.
  */
 class ProbeCaptureService : Service() {
+  companion object {
+    // Main thread only. Called after startForeground so the module can safely call
+    // getMediaProjection with the consent result (Android 14+ requirement).
+    var onForegroundStarted: (() -> Unit)? = null
+  }
+
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -40,11 +46,16 @@ class ProbeCaptureService : Service() {
         .setSmallIcon(android.R.drawable.ic_btn_speak_now)
         .setOngoing(true)
         .build()
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      try {
         startForeground(4301, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-      } else {
-        startForeground(4301, notification)
+      } catch (e: Exception) {
+        // Do not signal readiness; the module reports the timeout error.
+        stopSelf()
+        return START_NOT_STICKY
       }
+      val ready = onForegroundStarted
+      onForegroundStarted = null
+      ready?.invoke()
     }
     return START_NOT_STICKY
   }

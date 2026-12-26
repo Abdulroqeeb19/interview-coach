@@ -23,7 +23,8 @@ Goal: find out on a real phone what Android allows before building the full app.
 - Playback capture:
   - Runs `MediaProjectionManager.createScreenCaptureIntent()` for consent.
   - Starts a minimal foreground service with type `mediaProjection` (needed on
-    Android 14+).
+    Android 14+). The probe waits until the service has called `startForeground`
+    before it calls `getMediaProjection` with the consent result.
   - Builds `AudioPlaybackCaptureConfiguration` with `USAGE_MEDIA`, `USAGE_GAME`,
     `USAGE_UNKNOWN`.
   - Builds `AudioRecord` with that config and starts the same stream.

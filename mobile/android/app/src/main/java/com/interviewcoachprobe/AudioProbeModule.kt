@@ -68,6 +68,10 @@ class AudioProbeModule(reactContext: ReactApplicationContext) :
   private var pendingPlayback: Promise? = null
   private var pendingUrl: String = ""
   private var pendingKey: String = ""
+  private var pendingResultCode = 0
+  private var pendingResultData: Intent? = null
+  private val mainHandler = Handler(Looper.getMainLooper())
+  private var readyTimeout: Runnable? = null
 
   // Level window (emits about twice a second).
   private var sumSquares = 0.0
@@ -183,15 +187,59 @@ class AudioProbeModule(reactContext: ReactApplicationContext) :
       promise?.reject("unsupported", "Other-app audio capture needs Android 10 or newer.")
       return
     }
+    pendingResultCode = resultCode
+    pendingResultData = data
+    // Android 14+ requires the mediaProjection foreground service to be running
+    // before getMediaProjection is called. Wait until the service has called
+    // startForeground, then call getMediaProjection from continuePlaybackStart().
+    ProbeCaptureService.onForegroundStarted = { continuePlaybackStart() }
+    val context = reactApplicationContext
     try {
-      // Android 14+ requires a mediaProjection foreground service before using the consent.
-      val context = reactApplicationContext
-      val serviceIntent = Intent(context, ProbeCaptureService::class.java)
-      ContextCompat.startForegroundService(context, serviceIntent)
+      ContextCompat.startForegroundService(context, Intent(context, ProbeCaptureService::class.java))
+      scheduleServiceTimeout()
+    } catch (e: Exception) {
+      clearPendingServiceWait()
+      pendingResultData = null
+      pendingPlayback = null
+      emitState("playback", "error", "Could not start the capture service: ${e.message ?: "unknown error"}")
+      promise?.reject("capture-failed", e.message, e)
+    }
+  }
 
-      val manager = activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
-        ?: reactApplicationContext.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-      val mp = manager.getMediaProjection(resultCode, data)
+  private fun scheduleServiceTimeout() {
+    readyTimeout?.let { mainHandler.removeCallbacks(it) }
+    val timeout = Runnable {
+      readyTimeout = null
+      ProbeCaptureService.onForegroundStarted = null
+      pendingResultData = null
+      val promise = pendingPlayback
+      pendingPlayback = null
+      cleanupAfterFailure()
+      emitState("playback", "error", "The capture service did not start.")
+      promise?.reject("capture-failed", "The capture service did not start.")
+    }
+    readyTimeout = timeout
+    mainHandler.postDelayed(timeout, 5000)
+  }
+
+  private fun clearPendingServiceWait() {
+    ProbeCaptureService.onForegroundStarted = null
+    readyTimeout?.let { mainHandler.removeCallbacks(it) }
+    readyTimeout = null
+  }
+
+  private fun continuePlaybackStart() {
+    val promise = pendingPlayback
+    val data = pendingResultData
+    val code = pendingResultCode
+    clearPendingServiceWait()
+    pendingPlayback = null
+    pendingResultData = null
+    pendingResultCode = 0
+    if (promise == null || data == null) return
+    try {
+      val manager = reactApplicationContext.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+      val mp = manager.getMediaProjection(code, data)
         ?: throw IllegalStateException("MediaProjection was not created.")
       projection = mp
       mp.registerCallback(object : MediaProjection.Callback() {
@@ -401,6 +449,16 @@ class AudioProbeModule(reactContext: ReactApplicationContext) :
   }
 
   private fun stopInternal(which: String) {
+    clearPendingServiceWait()
+    pendingResultData = null
+    pendingResultCode = 0
+    pendingPlayback?.let { promise ->
+      try {
+        promise.reject("cancelled", "Stopped before capture started.")
+      } catch (_: Exception) {
+      }
+    }
+    pendingPlayback = null
     running = false
     socketOpen = false
     val ws = socket

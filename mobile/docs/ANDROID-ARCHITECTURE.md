@@ -27,8 +27,10 @@ device or a media app) and confirm whether call audio is blocked. Only continue 
 full app if the result is useful (for example: mic-only coaching and practice).
 
 Phase 0 build notes: the probe is in `mobile/`. Playback capture starts a minimal
-foreground service with type `mediaProjection` before it uses the consent result,
-because Android 14+ requires one. The probe captures `USAGE_MEDIA`, `USAGE_GAME` and
+foreground service with type `mediaProjection` and waits until that service has
+called `startForeground` before it uses the consent result, because Android 14+
+requires a running service of that type at that point. The probe captures
+`USAGE_MEDIA`, `USAGE_GAME` and
 `USAGE_UNKNOWN` only; it never asks for voice-communication audio. The probe has no
 reconnect; reconnect comes with the full app.
 
