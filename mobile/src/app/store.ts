@@ -1,9 +1,8 @@
 import type { KeyValueStore } from "../native/SecureStore";
 import { MAX_CV_CHARS } from "../shared/cv";
-import { sanitizeCustomQuestions, sanitizePracticeHistory } from "../shared/practice";
+import { sanitizePracticeHistory } from "../shared/practice";
 import type { PracticeSession } from "../shared/types";
 
-export const MAX_PROFILE_CHARS = 2_000;
 const MAX_TOKEN_CHARS = 4_096;
 const SETTINGS_KEY = "settings-v1";
 const PRACTICE_KEY = "practice-v1";
@@ -12,8 +11,6 @@ export type AppSettings = {
   deepgramKey: string;
   groqKey: string;
   cv: string;
-  profile: string;
-  customQuestions: string[];
   licenseToken: string;
   trialStartedAt: number;
 };
@@ -24,8 +21,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   deepgramKey: "",
   groqKey: "",
   cv: "",
-  profile: "",
-  customQuestions: [],
   licenseToken: "",
   trialStartedAt: 0,
 };
@@ -45,8 +40,6 @@ export function sanitizeSettings(input: unknown): AppSettings {
     deepgramKey: cleanKey(raw.deepgramKey),
     groqKey: cleanKey(raw.groqKey),
     cv: typeof raw.cv === "string" ? raw.cv.slice(0, MAX_CV_CHARS) : "",
-    profile: typeof raw.profile === "string" ? raw.profile.slice(0, MAX_PROFILE_CHARS) : "",
-    customQuestions: sanitizeCustomQuestions(raw.customQuestions),
     licenseToken: typeof raw.licenseToken === "string" ? raw.licenseToken.slice(0, MAX_TOKEN_CHARS) : "",
     trialStartedAt,
   };

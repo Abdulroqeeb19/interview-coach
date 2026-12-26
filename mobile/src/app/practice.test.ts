@@ -41,14 +41,12 @@ describe("prompt builders", () => {
     const messages = buildAnswerMessages({
       transcript: "Tell me about a launch.",
       cv: "Shipped v2 in 2025.",
-      profile: "Based in Lagos.",
     });
     expect(messages).toHaveLength(2);
     expect(messages[0]?.content).toContain("live interview coach");
     const user = messages[1]?.content ?? "";
     expect(user).toContain("Tell me about a launch.");
     expect(user).toContain("Shipped v2 in 2025.");
-    expect(user).toContain("Based in Lagos.");
   });
 
   it("asks Groq for JSON scores for question and answer", () => {

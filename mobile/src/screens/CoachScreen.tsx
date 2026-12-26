@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { generateAnswer, generatePreview, type AnswerResult } from "../app/answers";
+import { generateAnswer, type AnswerResult } from "../app/answers";
 import type { AppSettings } from "../app/store";
 import { buildDeepgramUrl } from "../probe/deepgram-url";
 import { looksLikeQuestion } from "../shared/questions";
@@ -57,7 +57,6 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
       question,
       context,
       cv: s.cv,
-      profile: s.profile,
       groqKey: s.groqKey,
       entitled: entitledRef.current,
     });
@@ -186,22 +185,6 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
     void ask(question, context || question);
   }, [ask, manualQuestion]);
 
-  const preview = useCallback(() => {
-    const s = settingsRef.current;
-    const id = ++requestRef.current;
-    setThinking(true);
-    void generatePreview({
-      cv: s.cv,
-      profile: s.profile,
-      groqKey: s.groqKey,
-      entitled: entitledRef.current,
-    }).then((result) => {
-      if (id !== requestRef.current) return;
-      setThinking(false);
-      setAnswer(result);
-    });
-  }, []);
-
   return (
     <ScrollView contentContainerStyle={common.container}>
       <Text style={common.heading}>Audio source</Text>
@@ -233,7 +216,6 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
         <Button title="Start listening" onPress={start} disabled={capturing} />
         <Button title="Stop" onPress={stop} />
         <Button title="Answer now" onPress={answerNow} />
-        <Button title="Preview an answer" onPress={preview} />
       </View>
 
       <Text style={common.status}>State: {status}</Text>

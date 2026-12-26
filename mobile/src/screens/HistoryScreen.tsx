@@ -1,6 +1,6 @@
 import React from "react";
 import { Button, ScrollView, Text, View } from "react-native";
-import { averageScore, practiceTrend } from "../shared/practice";
+import { averageScore } from "../shared/practice";
 import { formatElapsed } from "../shared/format";
 import type { PracticeSession } from "../shared/types";
 import { common } from "../ui/common";
@@ -17,7 +17,6 @@ function dateText(ms: number): string {
 }
 
 export function HistoryScreen({ sessions, onDelete, onClear, onPracticeFollowUp }: Props) {
-  const trend = practiceTrend(sessions);
   return (
     <ScrollView contentContainerStyle={common.container}>
       <Text style={common.heading}>Practice history</Text>
@@ -25,23 +24,6 @@ export function HistoryScreen({ sessions, onDelete, onClear, onPracticeFollowUp 
         The newest 50 sessions are kept encrypted on this phone. History is never synced or sent
         anywhere.
       </Text>
-
-      {trend ? (
-        <View style={common.card}>
-          <Text style={common.label}>Recent average (newest {trend.count})</Text>
-          <Text style={common.status}>
-            Clarity {trend.scores.clarity.toFixed(1)} | Structure {trend.scores.structure.toFixed(1)} |{" "}
-            Evidence {trend.scores.evidence.toFixed(1)} | Brevity {trend.scores.brevity.toFixed(1)}
-          </Text>
-          {trend.previousScores && trend.previousAverage !== null ? (
-            <Text style={common.note}>
-              Overall {trend.average.toFixed(2)} vs {trend.previousAverage.toFixed(2)} before (
-              {trend.average >= trend.previousAverage ? "+" : ""}
-              {(trend.average - trend.previousAverage).toFixed(2)})
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
 
       {sessions.length === 0 ? (
         <Text style={common.note}>No practice sessions yet.</Text>

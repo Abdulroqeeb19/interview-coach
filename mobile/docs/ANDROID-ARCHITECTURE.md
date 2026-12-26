@@ -5,7 +5,7 @@ built in `mobile/` (commit base: desktop `d3da15e`). Device test results are sti
 pending. See `mobile/docs/AUDIO-PROBE.md` and `mobile/docs/DEVICE-SMOKE.md`.
 
 What is built now: tabs for Coach, Practice, History, Settings and License;
-Android Keystore-backed storage for keys, CV, background, license token and
+Android Keystore-backed storage for keys, CV, license token and
 practice history; shared question detection, prompts, practice parsing and license
 format; mic and other-app audio capture; offline Ed25519 license check with the
 14-day trial. Answer bullets come from one non-streaming Groq call. Not built yet:
@@ -109,7 +109,7 @@ Native modules (Kotlin)
    shared keyterm list. Same reconnect rules as desktop: 3 retries (1 s, 2 s, 4 s),
    bounded in-memory audio queue, stop after a session that keeps dropping.
 4. Final transcript lines go to JS. JS runs shared `looksLikeQuestion`, waits 900 ms,
-   then calls Groq `openai/gpt-oss-120b` with the shared prompt, CV and background.
+   then calls Groq `openai/gpt-oss-120b` with the shared prompt and CV.
    New question cancels the answer in flight.
 5. Answer bullets appear together. This build does not stream them word by word.
 6. Transcript stays in memory only. Stop, hide, or app close clears it.

@@ -2,11 +2,6 @@ import React, { useState } from "react";
 import { Button, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import type { AppSettings, SettingsPatch } from "../app/store";
 import { MAX_CV_CHARS } from "../shared/cv";
-import {
-  MAX_CUSTOM_QUESTIONS,
-  MAX_PRACTICE_QUESTION_CHARS,
-  sanitizeCustomQuestions,
-} from "../shared/practice";
 import { common } from "../ui/common";
 
 type Props = {
@@ -18,18 +13,9 @@ export function SettingsScreen({ settings, onSave }: Props) {
   const [deepgramKey, setDeepgramKey] = useState(settings.deepgramKey);
   const [groqKey, setGroqKey] = useState(settings.groqKey);
   const [cv, setCv] = useState(settings.cv);
-  const [profile, setProfile] = useState(settings.profile);
-  const [customQuestions, setCustomQuestions] = useState(settings.customQuestions);
   const [newQuestion, setNewQuestion] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
-
-  const addQuestion = () => {
-    const next = sanitizeCustomQuestions([...customQuestions, newQuestion]);
-    setCustomQuestions(next);
-    setNewQuestion("");
-    if (next.length >= MAX_CUSTOM_QUESTIONS) setMessage("Custom question list is full (20).");
-  };
 
   const save = async () => {
     setSaving(true);
@@ -39,8 +25,6 @@ export function SettingsScreen({ settings, onSave }: Props) {
         deepgramKey,
         groqKey,
         cv,
-        profile,
-        customQuestions,
       });
       setMessage("Saved.");
     } catch (error) {
@@ -87,43 +71,6 @@ export function SettingsScreen({ settings, onSave }: Props) {
         multiline
         autoCapitalize="sentences"
       />
-      <Text style={common.label}>Your background (optional fallback context)</Text>
-      <TextInput
-        style={[common.input, common.multiline]}
-        value={profile}
-        onChangeText={setProfile}
-        placeholder="Short background, for example roles the CV misses"
-        multiline
-        autoCapitalize="sentences"
-      />
-
-      <Text style={common.heading}>Custom practice questions</Text>
-      <Text style={common.note}>
-        Up to {MAX_CUSTOM_QUESTIONS} questions, {MAX_PRACTICE_QUESTION_CHARS} characters each.
-        These stay on this phone.
-      </Text>
-      {customQuestions.map((item) => (
-        <View key={item} style={[common.row, { marginVertical: 2 }]}>
-          <Text style={[common.status, { flex: 1 }]}>{item}</Text>
-          <Pressable
-            style={common.chip}
-            onPress={() => setCustomQuestions(customQuestions.filter((entry) => entry !== item))}
-          >
-            <Text style={common.chipText}>Remove</Text>
-          </Pressable>
-        </View>
-      ))}
-      <View style={common.row}>
-        <TextInput
-          style={[common.input, { flex: 1 }]}
-          value={newQuestion}
-          onChangeText={setNewQuestion}
-          placeholder="Add a custom question"
-          maxLength={MAX_PRACTICE_QUESTION_CHARS}
-        />
-        <Button title="Add" onPress={addQuestion} />
-      </View>
-
       <View style={common.row}>
         <Button title={saving ? "Saving..." : "Save settings"} onPress={save} disabled={saving} />
       </View>

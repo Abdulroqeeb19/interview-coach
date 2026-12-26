@@ -2,7 +2,6 @@ import { MAX_CV_CHARS } from "../shared/cv";
 
 export type ChatMessage = { role: "system" | "user"; content: string };
 
-export const MAX_PROFILE_CHARS = 2_000;
 export const MAX_TRANSCRIPT_CHARS = 4_000;
 
 export const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -28,14 +27,12 @@ export const SAMPLE_QUESTION = "Tell me about yourself and the work you are most
 export type AnswerMessageInput = {
   transcript: string;
   cv: string;
-  profile: string;
 };
 
 /** Builds the same two-message prompt as the desktop answer coach. */
 export function buildAnswerMessages(input: AnswerMessageInput): ChatMessage[] {
   const transcript = input.transcript.slice(-MAX_TRANSCRIPT_CHARS);
   const facts = input.cv.trim().slice(0, MAX_CV_CHARS);
-  const background = input.profile.trim().slice(0, MAX_PROFILE_CHARS);
   const safe = (text: string) => text.replaceAll(">>>", "> > >");
   return [
     { role: "system", content: ANSWER_SYSTEM_PROMPT },
@@ -49,10 +46,6 @@ export function buildAnswerMessages(input: AnswerMessageInput): ChatMessage[] {
         "Candidate CV (primary facts):",
         "<<<",
         safe(facts),
-        ">>>",
-        "Extra candidate background:",
-        "<<<",
-        safe(background),
         ">>>",
       ].join("\n"),
     },

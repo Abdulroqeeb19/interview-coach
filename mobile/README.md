@@ -11,20 +11,18 @@ The desktop Electron app stays in the repository root. This folder does not chan
 - **Coach tab**: live transcript and three grounded answer bullets from Groq. The
   source can be the phone microphone or other-app audio (Android 10+ with the
   system screen-capture consent). It detects a question with the shared rules,
-  waits 900 ms, has **Answer now**, and **Preview an answer**. It shows full error
-  messages and hints.
-- **Practice tab**: built-in and custom questions, record with the microphone,
-  timer against the 2-minute target, transcript, four Groq scores, one improvement,
-  one follow-up question, **Practice this follow-up**, and local history.
-- **History tab**: newest 50 sessions, recent average, delete one or clear all.
-- **Settings tab**: Deepgram key, Groq key, CV text, optional background text,
-  custom practice questions.
+  waits 900 ms, and has **Answer now**. It shows full error messages and hints.
+- **Practice tab**: built-in questions, record with the microphone, timer against
+  the 2-minute target, transcript, four Groq scores, one improvement, one
+  follow-up question, **Practice this follow-up**, and local history.
+- **History tab**: newest 50 sessions, delete one or clear all.
+- **Settings tab**: Deepgram key, Groq key, and CV text.
 - **License tab**: 14-day trial on first launch and offline Ed25519 license keys,
   same token format and public key as the desktop app. Listening and practice are
   blocked when the trial ends and no valid key is saved.
 - `android/app/src/main/java/com/interviewcoachprobe/SecureStoreModule.kt`: keys,
-  CV, background, license token and practice history are stored in one encrypted
-  value per key, with an AES-256-GCM key held by Android Keystore.
+  CV, license token and practice history are stored in one encrypted value per
+  key, with an AES-256-GCM key held by Android Keystore.
 - `src/probe/deepgram-url.ts` builds the Deepgram URL with the shared keyterms and
   settings, the same as the desktop `openDeepgram`.
 - `android/app/src/main/java/com/interviewcoachprobe/AudioProbeModule.kt` records

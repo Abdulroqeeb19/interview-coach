@@ -31,7 +31,7 @@ describe("app store", () => {
     expect((await second.load()).trialStartedAt).toBe(1_000_000);
   });
 
-  it("cleans keys, caps CV and sanitizes custom questions", async () => {
+  it("cleans keys and caps CV", async () => {
     const kv = memoryStore();
     const store = createAppStore(kv);
     await store.load();
@@ -39,12 +39,10 @@ describe("app store", () => {
       deepgramKey: "  dg key  ",
       groqKey: "gsk one",
       cv: "x".repeat(10_000),
-      customQuestions: ["Tell me about yourself.", "Describe a hard bug.", "Describe a hard bug."],
     });
     expect(next.deepgramKey).toBe("dgkey");
     expect(next.groqKey).toBe("gskone");
     expect(next.cv.length).toBeLessThanOrEqual(6_000);
-    expect(next.customQuestions).toEqual(["Describe a hard bug."]);
   });
 
   it("keeps practice history newest first and deletes by id", async () => {
@@ -67,7 +65,6 @@ describe("app store", () => {
 
   it("falls back to defaults for bad stored data", () => {
     expect(sanitizeSettings(null).deepgramKey).toBe("");
-    expect(sanitizeSettings({ webResearch: false, customQuestions: "bad" }).customQuestions).toEqual([]);
     expect(sanitizeSettings({ trialStartedAt: -5 }).trialStartedAt).toBe(0);
   });
 });

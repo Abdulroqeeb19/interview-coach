@@ -37,8 +37,7 @@ Result: ____
 4. Expect three answer bullets from Groq after a question-shaped line. The
    bullets arrive together, not word by word.
 5. Tap **Answer now**. Expect a new answer for the latest line.
-6. Tap **Preview an answer**. Expect an answer to the built-in sample question.
-7. While listening, stop touching the phone and wait past the screen timeout.
+6. While listening, stop touching the phone and wait past the screen timeout.
    Expect the screen to stay on. Tap **Stop**. Expect state `stopped`. After Stop
    the screen may sleep as usual.
 

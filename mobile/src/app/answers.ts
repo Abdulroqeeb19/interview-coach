@@ -5,7 +5,6 @@ import {
   GROQ_MODEL,
   GROQ_URL,
   MAX_TRANSCRIPT_CHARS,
-  SAMPLE_QUESTION,
 } from "./prompts";
 
 const FIRST_TOKEN_MS = 10_000;
@@ -20,7 +19,6 @@ export type GenerateAnswerInput = {
   /** Recent transcript lines that give the question its context. */
   context: string;
   cv: string;
-  profile: string;
   groqKey: string;
   entitled: boolean;
   fetchImpl?: typeof fetch;
@@ -103,7 +101,6 @@ export async function generateAnswer(input: GenerateAnswerInput): Promise<Answer
   const messages = buildAnswerMessages({
     transcript,
     cv: input.cv,
-    profile: input.profile,
   });
   const doFetch = input.fetchImpl ?? fetch;
   const controller = new AbortController();
@@ -183,7 +180,3 @@ export async function generateAnswer(input: GenerateAnswerInput): Promise<Answer
   }
 }
 
-/** Text-only rehearsal: same grounded prompt with the built-in sample question. */
-export function generatePreview(input: Omit<GenerateAnswerInput, "question" | "context">): Promise<AnswerResult> {
-  return generateAnswer({ ...input, question: SAMPLE_QUESTION, context: SAMPLE_QUESTION });
-}

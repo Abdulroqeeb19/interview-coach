@@ -235,7 +235,7 @@ export function PracticeScreen({
     reset();
   }, [reset]);
 
-  const allQuestions = [...PRACTICE_QUESTIONS, ...settings.customQuestions];
+  const allQuestions = PRACTICE_QUESTIONS;
   const overTarget = isOverTarget(elapsedMs);
 
   return (
