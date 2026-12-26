@@ -56,6 +56,24 @@ Limits of this build:
 - Android SDK with platform `android-37.0`, build tools `37.0.0`, platform tools
 - A phone with Android 10+ (API 29+). This is the minimum required version.
 
+## Install on a phone (no build needed)
+
+A ready-to-install release APK is published here:
+
+https://github.com/Abdulroqeeb19/interview-coach/releases/tag/v0.1.0-phase0
+
+Download `app-release.apk` (about 59 MB) on the phone, then:
+
+1. Open the downloaded file in Chrome or your file manager.
+2. If Android asks, allow that app to install unknown apps.
+3. Tap **Install**.
+4. If nothing happens, unzip is not needed: the file is already an APK. Try
+   opening it from the **Files** app instead of Chrome.
+5. If it still fails, connect the phone to a computer and run:
+   `adb install -r app-release.apk`
+
+The APK needs Android 10 or newer.
+
 ## Build and install (debug APK)
 
 ```bash
