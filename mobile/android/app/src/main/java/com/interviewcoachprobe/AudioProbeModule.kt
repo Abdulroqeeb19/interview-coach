@@ -277,7 +277,7 @@ class AudioProbeModule(reactContext: ReactApplicationContext) :
         rec.release()
         cleanupAfterFailure()
         emitState("playback", "error", "Playback capture did not start. Another app or this device blocked it.")
-        promise?.reject("capture-failed", "Playback capture did not start. Another app or this device blocked it.")
+        promise.reject("capture-failed", "Playback capture did not start. Another app or this device blocked it.")
         return
       }
       rec.startRecording()
@@ -288,15 +288,15 @@ class AudioProbeModule(reactContext: ReactApplicationContext) :
       source = "playback"
       pendingKey = ""
       pendingUrl = ""
-      promise?.resolve(true)
+      promise.resolve(true)
     } catch (e: SecurityException) {
       cleanupAfterFailure()
       emitState("playback", "error", "Playback capture was blocked: ${e.message ?: "SecurityException"}")
-      promise?.reject("capture-blocked", e.message, e)
+      promise.reject("capture-blocked", e.message, e)
     } catch (e: Exception) {
       cleanupAfterFailure()
       emitState("playback", "error", "Playback capture failed: ${e.message ?: "unknown error"}")
-      promise?.reject("capture-failed", e.message, e)
+      promise.reject("capture-failed", e.message, e)
     }
   }
 
