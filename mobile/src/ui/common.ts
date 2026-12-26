@@ -1,0 +1,55 @@
+import { StyleSheet } from "react-native";
+
+export const colors = {
+  background: "#ffffff",
+  text: "#111827",
+  muted: "#6b7280",
+  border: "#d1d5db",
+  error: "#b91c1c",
+  amber: "#b45309",
+  accent: "#1d4ed8",
+  soft: "#f3f4f6",
+};
+
+export const common = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
+  container: { padding: 16, gap: 8, paddingBottom: 40 },
+  title: { fontSize: 20, fontWeight: "700", color: colors.text },
+  heading: { fontSize: 16, fontWeight: "600", marginTop: 12, color: colors.text },
+  label: { fontSize: 13, color: "#374151", marginTop: 8, fontWeight: "600" },
+  note: { fontSize: 12, color: colors.muted },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    color: colors.text,
+    fontSize: 14,
+  },
+  multiline: { minHeight: 110, textAlignVertical: "top" },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 8, alignItems: "center" },
+  card: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    padding: 10,
+    gap: 4,
+    marginBottom: 8,
+  },
+  status: { fontSize: 13, color: colors.text },
+  error: { fontSize: 13, color: colors.error },
+  success: { fontSize: 13, color: "#15803d" },
+  bullet: { fontSize: 15, color: colors.text, lineHeight: 22 },
+  chip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: colors.soft,
+  },
+  chipActive: { borderColor: colors.accent, backgroundColor: "#dbeafe" },
+  chipText: { fontSize: 12, color: colors.text },
+  chipTextActive: { color: colors.accent, fontWeight: "600" },
+});
