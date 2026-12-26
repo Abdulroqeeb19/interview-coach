@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Button, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Button, ScrollView, Text, TextInput, View } from "react-native";
 import type { AppSettings, SettingsPatch } from "../app/store";
 import { MAX_CV_CHARS } from "../shared/cv";
 import { common } from "../ui/common";
@@ -13,7 +13,6 @@ export function SettingsScreen({ settings, onSave }: Props) {
   const [deepgramKey, setDeepgramKey] = useState(settings.deepgramKey);
   const [groqKey, setGroqKey] = useState(settings.groqKey);
   const [cv, setCv] = useState(settings.cv);
-  const [newQuestion, setNewQuestion] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -78,9 +77,8 @@ export function SettingsScreen({ settings, onSave }: Props) {
         <Text style={message === "Saved." ? common.success : common.error}>{message}</Text>
       ) : null}
       <Text style={common.note}>
-        Keys, CV and background are stored encrypted with Android Keystore on this phone. They
-        are never logged and never leave the phone except in the Deepgram and Groq requests you
-        start.
+        Keys and CV are stored encrypted with Android Keystore on this phone. They are never
+        logged and never leave the phone except in the Deepgram and Groq requests you start.
       </Text>
     </ScrollView>
   );

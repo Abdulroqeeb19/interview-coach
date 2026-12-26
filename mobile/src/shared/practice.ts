@@ -32,25 +32,7 @@ export function isOverTarget(elapsedMs: number, targetMs = PRACTICE_TARGET_MS): 
 export const MAX_PRACTICE_ANSWER_CHARS = 4_000;
 export const MAX_FOLLOW_UP_CHARS = 200;
 export const MAX_PRACTICE_DURATION_MS = 60 * 60 * 1_000;
-export const PRACTICE_TREND_WINDOW = 5;
-export const MAX_CUSTOM_QUESTIONS = 20;
 export const MAX_PRACTICE_QUESTION_CHARS = 200;
-
-const BUILT_IN_QUESTIONS = new Set<string>(PRACTICE_QUESTIONS);
-
-/** Keeps user-added questions short, unique, and clear of the built-in list. */
-export function sanitizeCustomQuestions(input: unknown): string[] {
-  if (!Array.isArray(input)) return [];
-  const out: string[] = [];
-  for (const entry of input) {
-    if (typeof entry !== "string") continue;
-    const question = entry.trim().replace(/\s+/g, " ").slice(0, MAX_PRACTICE_QUESTION_CHARS);
-    if (!question || out.includes(question) || BUILT_IN_QUESTIONS.has(question)) continue;
-    out.push(question);
-    if (out.length >= MAX_CUSTOM_QUESTIONS) break;
-  }
-  return out;
-}
 
 const SCORE_KEYS = ["clarity", "structure", "evidence", "brevity"] as const;
 
@@ -108,54 +90,6 @@ function durationMs(value: unknown): number {
   return Math.min(MAX_PRACTICE_DURATION_MS, Math.max(0, Math.round(value)));
 }
 
-export type PracticeTrend = {
-  /** Sessions included in the current window. */
-  count: number;
-  /** Average score per axis across the current window. */
-  scores: PracticeScores;
-  /** Average score per axis across the previous window, or null without one. */
-  previousScores: PracticeScores | null;
-  /** Mean of the four axis averages. */
-  average: number;
-  /** Mean of the previous window, or null when there is not one yet. */
-  previousAverage: number | null;
-};
-
-/** Averages the newest sessions and the window before them so progress has a baseline. */
-export function practiceTrend(
-  sessions: PracticeSession[],
-  window = PRACTICE_TREND_WINDOW,
-): PracticeTrend | null {
-  if (!sessions.length) return null;
-  const size = Math.max(1, Math.floor(window));
-  const current = sessions.slice(0, size);
-  const previous = sessions.slice(size, size * 2);
-  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-  const axis = (list: PracticeSession[], key: keyof PracticeScores) =>
-    mean(list.map((session) => session.feedback.scores[key]));
-  const scores: PracticeScores = {
-    clarity: axis(current, "clarity"),
-    structure: axis(current, "structure"),
-    evidence: axis(current, "evidence"),
-    brevity: axis(current, "brevity"),
-  };
-  const previousScores: PracticeScores | null = previous.length
-    ? {
-        clarity: axis(previous, "clarity"),
-        structure: axis(previous, "structure"),
-        evidence: axis(previous, "evidence"),
-        brevity: axis(previous, "brevity"),
-      }
-    : null;
-  return {
-    count: current.length,
-    scores,
-    previousScores,
-    average: mean(Object.values(scores)),
-    previousAverage: previousScores ? mean(Object.values(previousScores)) : null,
-  };
-}
-
 function sanitizeSession(input: unknown): PracticeSession | null {
   if (!input || typeof input !== "object") return null;
   const raw = input as Record<string, unknown>;
@@ -207,15 +141,3 @@ export function sanitizePracticeHistory(input: unknown): PracticeSession[] {
   return out;
 }
 
-/** Pulls the transcript out of a Deepgram pre-recorded response. */
-export function readTranscript(raw: unknown): string {
-  if (!raw || typeof raw !== "object") return "";
-  const results = (raw as { results?: unknown }).results;
-  if (!results || typeof results !== "object") return "";
-  const channels = (results as { channels?: unknown }).channels;
-  if (!Array.isArray(channels)) return "";
-  const alternatives = (channels[0] as { alternatives?: unknown } | undefined)?.alternatives;
-  if (!Array.isArray(alternatives)) return "";
-  const transcript = (alternatives[0] as { transcript?: unknown } | undefined)?.transcript;
-  return typeof transcript === "string" ? transcript.trim().slice(0, MAX_PRACTICE_ANSWER_CHARS) : "";
-}

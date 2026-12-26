@@ -2,13 +2,7 @@ import { addDeepgramVocabulary, DEEPGRAM_LANGUAGE } from "../shared/transcriptio
 
 /** Same query parameters as the desktop `openDeepgram` in `src/main/deepgram.ts`. */
 export function buildDeepgramUrl(sampleRate: number): string {
-  const pairs: string[] = [];
-  const params = {
-    append(name: string, value: string): void {
-      pairs.push(`${encodeURIComponent(name)}=${encodeURIComponent(value)}`);
-    },
-  } as unknown as URLSearchParams;
-
+  const params = new URLSearchParams();
   params.append("model", "nova-3");
   params.append("language", DEEPGRAM_LANGUAGE);
   params.append("encoding", "linear16");
@@ -21,5 +15,5 @@ export function buildDeepgramUrl(sampleRate: number): string {
   params.append("endpointing", "300");
   addDeepgramVocabulary(params);
 
-  return `wss://api.deepgram.com/v1/listen?${pairs.join("&")}`;
+  return `wss://api.deepgram.com/v1/listen?${params.toString()}`;
 }

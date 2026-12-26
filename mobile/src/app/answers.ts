@@ -1,4 +1,4 @@
-import { answerLines, cleanAnswerText } from "../shared/format";
+import { answerLines } from "../shared/format";
 import type { ErrorInfo } from "../shared/types";
 import {
   buildAnswerMessages,
@@ -137,7 +137,7 @@ export async function generateAnswer(input: GenerateAnswerInput): Promise<Answer
       error?: { message?: unknown };
     };
     const content = data.choices?.[0]?.message?.content;
-    const text = typeof content === "string" ? cleanAnswerText(content) : "";
+    const text = typeof content === "string" ? content.trim() : "";
     if (!text) {
       return {
         ok: false,
