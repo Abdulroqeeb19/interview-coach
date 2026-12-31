@@ -58,9 +58,9 @@ Limits of this build:
 
 A ready-to-install release APK is published here:
 
-https://github.com/Abdulroqeeb19/interview-coach/releases/tag/v0.1.0-phase0
+https://github.com/Abdulroqeeb19/interview-coach/releases/tag/v0.2.0
 
-Download `app-release.apk` (about 59 MB) on the phone, then:
+Download `app-release.apk` (about 25 MB) on the phone, then:
 
 1. Open the downloaded file in Chrome or your file manager.
 2. If Android asks, allow that app to install unknown apps.
