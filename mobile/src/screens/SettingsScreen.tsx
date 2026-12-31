@@ -42,6 +42,7 @@ export function SettingsScreen({ settings, onSave }: Props) {
         value={deepgramKey}
         onChangeText={setDeepgramKey}
         placeholder="Paste Deepgram key"
+        accessibilityLabel="Deepgram API key"
         autoCapitalize="none"
         autoCorrect={false}
         secureTextEntry
@@ -52,6 +53,7 @@ export function SettingsScreen({ settings, onSave }: Props) {
         value={groqKey}
         onChangeText={setGroqKey}
         placeholder="Paste Groq key"
+        accessibilityLabel="Groq API key"
         autoCapitalize="none"
         autoCorrect={false}
         secureTextEntry
@@ -67,6 +69,7 @@ export function SettingsScreen({ settings, onSave }: Props) {
         value={cv}
         onChangeText={setCv}
         placeholder="Paste your CV text"
+        accessibilityLabel="CV text"
         multiline
         autoCapitalize="sentences"
       />

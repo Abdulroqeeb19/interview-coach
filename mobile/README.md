@@ -95,6 +95,34 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 The APK is at `mobile/android/app/build/outputs/apk/release/app-release.apk`.
 
+The release build uses R8 to shrink code and resources, and includes only the
+`armeabi-v7a` and `arm64-v8a` phone CPU types.
+
+## Release signing and version
+
+Without a release key, the release build uses the debug keystore. To make a real
+release key once:
+
+```bash
+keytool -genkeypair -v -keystore interview-coach-release.keystore \
+  -alias interview-coach -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Keep the keystore file and its passwords outside this repository. Add these lines
+to `~/.gradle/gradle.properties`, or set the same names as environment variables:
+
+```properties
+INTERVIEWCOACH_RELEASE_STORE_FILE=/absolute/path/interview-coach-release.keystore
+INTERVIEWCOACH_RELEASE_STORE_PASSWORD=your-store-password
+INTERVIEWCOACH_RELEASE_KEY_ALIAS=interview-coach
+INTERVIEWCOACH_RELEASE_KEY_PASSWORD=your-key-password
+```
+
+The release build signs with that key when the file exists. Keep the key file safe:
+later updates must use the same key. Raise `versionCode` in
+`android/app/build.gradle` for each release. The current version is `2`
+(`0.2.0`).
+
 For a debug build on a phone, the JS bundle needs the Metro server:
 `npm start` in `mobile/`, then `adb reverse tcp:8081 tcp:8081`.
 The CI workflow builds the same debug APK.

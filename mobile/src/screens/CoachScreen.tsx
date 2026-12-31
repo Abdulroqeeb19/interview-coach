@@ -20,6 +20,7 @@ type Props = {
   entitled: boolean;
   onOpenSettings: () => void;
   onOpenLicense: () => void;
+  onCaptureChange: (capturing: boolean) => void;
 };
 
 const QUESTION_WAIT_MS = 900;
@@ -29,7 +30,31 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense }: Props) {
+/**
+ * Rebuilds the question from recent transcript lines. A question split over two
+ * lines is joined back together, starting at the most recent question-like line.
+ */
+function questionFromLines(lines: string[]): string {
+  const tail = lines.map((line) => line.trim()).filter(Boolean).slice(-6);
+  if (tail.length === 0) return "";
+  let start = tail.length - 1;
+  for (let i = tail.length - 1; i >= 0; i -= 1) {
+    const line = tail[i];
+    if (line && looksLikeQuestion(line)) {
+      start = i;
+      break;
+    }
+  }
+  return tail.slice(start).join(" ");
+}
+
+export function CoachScreen({
+  settings,
+  entitled,
+  onOpenSettings,
+  onOpenLicense,
+  onCaptureChange,
+}: Props) {
   const [source, setSource] = useState<ProbeSource>("mic");
   const [capturing, setCapturing] = useState(false);
   const [status, setStatus] = useState("Idle");
@@ -48,6 +73,8 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
   entitledRef.current = entitled;
   const requestRef = useRef(0);
   const questionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const answerY = useRef(0);
 
   const ask = useCallback(async (question: string, context: string) => {
     const s = settingsRef.current;
@@ -70,15 +97,25 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
       if (questionTimer.current) clearTimeout(questionTimer.current);
       questionTimer.current = setTimeout(() => {
         questionTimer.current = null;
-        const context = [...finalsRef.current, interimRef.current]
-          .filter(Boolean)
-          .join(" ")
-          .slice(-MAX_CONTEXT_CHARS);
-        void ask(line, context);
+        const lines = [...finalsRef.current, interimRef.current];
+        const context = lines.filter(Boolean).join(" ").slice(-MAX_CONTEXT_CHARS);
+        void ask(questionFromLines(lines) || line, context);
       }, QUESTION_WAIT_MS);
     },
     [ask],
   );
+
+  useEffect(() => {
+    onCaptureChange(capturing);
+  }, [capturing, onCaptureChange]);
+
+  useEffect(() => () => onCaptureChange(false), [onCaptureChange]);
+
+  useEffect(() => {
+    if (thinking || answer) {
+      scrollRef.current?.scrollTo({ y: Math.max(0, answerY.current - 16), animated: true });
+    }
+  }, [thinking, answer]);
 
   useEffect(() => {
     const remove = addProbeListener((event) => {
@@ -175,8 +212,9 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
 
   const answerNow = useCallback(() => {
     const typed = manualQuestion.trim();
-    const latest = [...finalsRef.current, interimRef.current].filter(Boolean);
-    const question = typed || latest[latest.length - 1] || "";
+    const lines = [...finalsRef.current, interimRef.current];
+    const latest = lines.filter(Boolean);
+    const question = typed || questionFromLines(lines);
     if (!question) {
       setStatus("Start listening and wait for the interviewer to ask something.");
       return;
@@ -186,20 +224,30 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
   }, [ask, manualQuestion]);
 
   return (
-    <ScrollView contentContainerStyle={common.container}>
+    <ScrollView ref={scrollRef} contentContainerStyle={common.container}>
       <Text style={common.heading}>Audio source</Text>
       <View style={common.row}>
         <Pressable
-          style={[common.chip, source === "mic" && common.chipActive]}
+          disabled={capturing}
+          style={[common.chip, source === "mic" && common.chipActive, capturing && { opacity: 0.5 }]}
           onPress={() => setSource("mic")}
+          accessibilityRole="button"
+          accessibilityState={{ selected: source === "mic", disabled: capturing }}
         >
           <Text style={[common.chipText, source === "mic" && common.chipTextActive]}>
             Microphone (your voice)
           </Text>
         </Pressable>
         <Pressable
-          style={[common.chip, source === "playback" && common.chipActive]}
+          disabled={capturing}
+          style={[
+            common.chip,
+            source === "playback" && common.chipActive,
+            capturing && { opacity: 0.5 },
+          ]}
           onPress={() => setSource("playback")}
+          accessibilityRole="button"
+          accessibilityState={{ selected: source === "playback", disabled: capturing }}
         >
           <Text style={[common.chipText, source === "playback" && common.chipTextActive]}>
             Other-app audio (Android 10+)
@@ -218,7 +266,9 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
         <Button title="Answer now" onPress={answerNow} />
       </View>
 
-      <Text style={common.status}>State: {status}</Text>
+      <Text style={common.status} accessibilityLiveRegion="polite">
+        State: {status}
+      </Text>
       <Text style={common.status}>
         Level: {levelDb === null ? "no reading yet" : `${levelDb.toFixed(1)} dBFS`}
       </Text>
@@ -235,11 +285,16 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
         value={manualQuestion}
         onChangeText={setManualQuestion}
         placeholder="Type a question, then press Answer now"
+        accessibilityLabel="Question to answer"
         autoCapitalize="sentences"
       />
 
-      <Text style={common.heading}>Answer</Text>
-      {thinking ? <Text style={common.note}>Thinking...</Text> : null}
+      <View
+        accessibilityLiveRegion="polite"
+        onLayout={(event) => { answerY.current = event.nativeEvent.layout.y; }}
+      >
+        <Text style={common.heading}>Answer</Text>
+        {thinking ? <Text style={common.note}>Thinking...</Text> : null}
       {answer && answer.ok ? (
         <View style={common.card}>
           <Text style={common.note}>Question: {answer.question}</Text>
@@ -256,12 +311,13 @@ export function CoachScreen({ settings, entitled, onOpenSettings, onOpenLicense 
           <Text style={common.note}>{answer.error.hint}</Text>
         </View>
       ) : null}
-      {!answer && !thinking ? (
-        <Text style={common.note}>
-          Start listening. When a question is detected, three bullets appear here. This build
-          shows all three at once, not word by word.
-        </Text>
-      ) : null}
+        {!answer && !thinking ? (
+          <Text style={common.note}>
+            Start listening. When a question is detected, three bullets appear here. This build
+            shows all three at once, not word by word.
+          </Text>
+        ) : null}
+      </View>
 
       <Text style={common.heading}>Transcript</Text>
       {finals.length === 0 && !interim ? <Text style={common.note}>No transcript yet.</Text> : null}

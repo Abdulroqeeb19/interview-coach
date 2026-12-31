@@ -17,7 +17,7 @@ import {
 import { formatElapsed } from "../shared/format";
 import {
   PRACTICE_QUESTIONS,
-  PRACTICE_TARGET_MS,
+  PRACTICE_MAX_MS,
   isOverTarget,
   MAX_PRACTICE_QUESTION_CHARS,
 } from "../shared/practice";
@@ -31,6 +31,7 @@ type Props = {
   initialQuestion?: string;
   onOpenLicense: () => void;
   onHistoryChanged: (sessions: PracticeSession[]) => void;
+  onRecordingChange: (recording: boolean) => void;
 };
 
 function messageOf(error: unknown): string {
@@ -48,6 +49,7 @@ export function PracticeScreen({
   initialQuestion,
   onOpenLicense,
   onHistoryChanged,
+  onRecordingChange,
 }: Props) {
   const [question, setQuestion] = useState(initialQuestion ?? PRACTICE_QUESTIONS[0]);
   const [phase, setPhase] = useState<"idle" | "recording" | "transcribing" | "scoring" | "done">(
@@ -59,6 +61,11 @@ export function PracticeScreen({
   const [status, setStatus] = useState("");
   const [error, setError] = useState<ErrorInfo | null>(null);
   const [session, setSession] = useState<PracticeSession | null>(null);
+  const [lastTake, setLastTake] = useState<{
+    question: string;
+    transcript: string;
+    durationMs: number;
+  } | null>(null);
 
   const finalsRef = useRef<string[]>([]);
   const interimRef = useRef("");
@@ -72,6 +79,9 @@ export function PracticeScreen({
   storeRef.current = store;
   const historyCbRef = useRef(onHistoryChanged);
   historyCbRef.current = onHistoryChanged;
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const stopRef = useRef<() => Promise<void>>(async () => {});
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -79,10 +89,21 @@ export function PracticeScreen({
   }, []);
 
   useEffect(() => {
+    onRecordingChange(phase === "recording");
+  }, [phase, onRecordingChange]);
+
+  useEffect(() => () => onRecordingChange(false), [onRecordingChange]);
+
+  useEffect(() => {
     const remove = addProbeListener((event) => {
       if (event.type === "state") {
         if (event.state === "error") {
           setStatus(`Capture error: ${event.message ?? "unknown error"}`);
+        }
+        // The native side stopped capture (for example a Deepgram drop). Leave the
+        // recording phase so the timer stops and the answer can still be scored.
+        if ((event.state === "error" || event.state === "stopped") && phaseRef.current === "recording") {
+          void stopRef.current();
         }
         return;
       }
@@ -115,6 +136,8 @@ export function PracticeScreen({
     setSession(null);
     setError(null);
     setStatus("");
+    setLastTake(null);
+    phaseRef.current = "idle";
     setPhase("idle");
   }, [clearTimer]);
 
@@ -169,17 +192,65 @@ export function PracticeScreen({
     try {
       await startMic(buildDeepgramUrl(16_000), s.deepgramKey);
       startedAtRef.current = Date.now();
+      phaseRef.current = "recording";
       setPhase("recording");
       timerRef.current = setInterval(() => {
-        if (startedAtRef.current) setElapsedMs(Date.now() - startedAtRef.current);
+        if (!startedAtRef.current) return;
+        const elapsed = Date.now() - startedAtRef.current;
+        setElapsedMs(elapsed);
+        if (elapsed >= PRACTICE_MAX_MS) {
+          setStatus("Recording stopped at the 5-minute limit.");
+          void stopRef.current();
+        }
       }, 250);
     } catch (e) {
       setError({ code: "mic-failed", message: `Could not start recording: ${messageOf(e)}`, hint: "" });
     }
   }, [question, reset]);
 
+  const scoreTake = useCallback(
+    async (take: { question: string; transcript: string; durationMs: number }) => {
+      setError(null);
+      setPhase("scoring");
+      const result = await scorePracticeAnswer({
+        question: take.question.trim(),
+        answer: take.transcript,
+        groqKey: settingsRef.current.groqKey,
+        entitled: entitledRef.current,
+      });
+      if (!result.ok) {
+        // Keep the take so the user can retry without speaking again.
+        setLastTake(take);
+        setError(result.error);
+        setPhase("idle");
+        return;
+      }
+      setLastTake(null);
+      const next = buildPracticeSession(
+        take.question,
+        take.transcript,
+        result.feedback,
+        take.durationMs,
+      );
+      setSession(next);
+      setPhase("done");
+      try {
+        const list = await storeRef.current.saveSession(next);
+        historyCbRef.current(list);
+      } catch {
+        setError({
+          code: "practice-save",
+          message: "The feedback could not be saved to history.",
+          hint: "Check storage space, then record the answer again.",
+        });
+      }
+    },
+    [],
+  );
+
   const stopRecording = useCallback(async () => {
-    if (phase !== "recording") return;
+    if (phaseRef.current !== "recording") return;
+    phaseRef.current = "transcribing";
     const startedAt = startedAtRef.current;
     const durationMs = startedAt ? Date.now() - startedAt : 0;
     clearTimer();
@@ -199,32 +270,9 @@ export function PracticeScreen({
       setPhase("idle");
       return;
     }
-    setPhase("scoring");
-    const result = await scorePracticeAnswer({
-      question: question.trim(),
-      answer: transcript,
-      groqKey: settingsRef.current.groqKey,
-      entitled: entitledRef.current,
-    });
-    if (!result.ok) {
-      setError(result.error);
-      setPhase("idle");
-      return;
-    }
-    const next = buildPracticeSession(question, transcript, result.feedback, durationMs);
-    setSession(next);
-    setPhase("done");
-    try {
-      const list = await storeRef.current.saveSession(next);
-      historyCbRef.current(list);
-    } catch {
-      setError({
-        code: "practice-save",
-        message: "The feedback could not be saved to history.",
-        hint: "Check storage space, then record the answer again.",
-      });
-    }
-  }, [clearTimer, phase, question]);
+    await scoreTake({ question, transcript, durationMs });
+  }, [clearTimer, question, scoreTake]);
+  stopRef.current = stopRecording;
 
   const cancelRecording = useCallback(async () => {
     try {
@@ -249,6 +297,11 @@ export function PracticeScreen({
             onPress={() => {
               if (phase === "idle" || phase === "done") setQuestion(item);
             }}
+            accessibilityRole="button"
+            accessibilityState={{
+              selected: question === item,
+              disabled: phase !== "idle" && phase !== "done",
+            }}
           >
             <Text style={[common.chipText, question === item && common.chipTextActive]}>
               {item}
@@ -263,6 +316,7 @@ export function PracticeScreen({
         editable={phase === "idle" || phase === "done"}
         maxLength={MAX_PRACTICE_QUESTION_CHARS + 300}
         placeholder="Or type a question"
+        accessibilityLabel="Practice question"
       />
 
       <View style={common.row}>
@@ -303,7 +357,11 @@ export function PracticeScreen({
       ) : null}
       {phase === "transcribing" ? <Text style={common.status}>Transcribing...</Text> : null}
       {phase === "scoring" ? <Text style={common.status}>Scoring your answer...</Text> : null}
-      {status ? <Text style={common.status}>{status}</Text> : null}
+      {status ? (
+        <Text style={common.status} accessibilityLiveRegion="polite">
+          {status}
+        </Text>
+      ) : null}
       {finals.length > 0 || interim ? (
         <View style={common.card}>
           <Text style={common.note}>Transcript</Text>
@@ -319,11 +377,14 @@ export function PracticeScreen({
       ) : null}
 
       {error ? (
-        <View style={common.card}>
+        <View style={common.card} accessibilityLiveRegion="polite">
           <Text style={common.error}>{error.message}</Text>
           {error.hint ? <Text style={common.note}>{error.hint}</Text> : null}
           {error.code === "license-required" ? (
             <Button title="Open License" onPress={onOpenLicense} />
+          ) : null}
+          {lastTake && phase === "idle" ? (
+            <Button title="Retry scoring" onPress={() => void scoreTake(lastTake)} />
           ) : null}
         </View>
       ) : null}

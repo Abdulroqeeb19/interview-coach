@@ -8,3 +8,8 @@
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
 # Add any project specific keep options here:
+
+# Native modules are called from JS by name over the React Native bridge.
+-keep class com.interviewcoachprobe.AudioProbePackage { *; }
+-keep class com.interviewcoachprobe.AudioProbeModule { *; }
+-keep class com.interviewcoachprobe.SecureStoreModule { *; }

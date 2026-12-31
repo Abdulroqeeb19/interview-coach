@@ -367,6 +367,9 @@ class AudioProbeModule(reactContext: ReactApplicationContext) :
         if (socket !== webSocket) return
         socketOpen = false
         if (running) {
+          // Stop the microphone or playback capture too. A dead socket must not leave
+          // the recorder running and queuing audio.
+          stopInternal(sourceName)
           emitState(sourceName, "error", "Deepgram connection failed: ${t.message ?: "network error"}")
         }
       }
@@ -374,7 +377,10 @@ class AudioProbeModule(reactContext: ReactApplicationContext) :
       override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
         if (socket !== webSocket) return
         socketOpen = false
-        if (running) emitState(sourceName, "stopped", "Deepgram closed the connection ($code).")
+        if (running) {
+          stopInternal(sourceName)
+          emitState(sourceName, "stopped", "Deepgram closed the connection ($code).")
+        }
       }
     })
     socket = ws

@@ -24,6 +24,8 @@ export const PRACTICE_QUESTIONS = [
 export const PRACTICE_HISTORY_LIMIT = 50;
 /** Suggested answer length: two minutes, like a short interview answer. */
 export const PRACTICE_TARGET_MS = 2 * 60 * 1_000;
+/** Recording stops by itself after this length, so a forgotten phone does not record forever. */
+export const PRACTICE_MAX_MS = 5 * 60 * 1_000;
 
 /** True once a spoken answer has run past the suggested length. */
 export function isOverTarget(elapsedMs: number, targetMs = PRACTICE_TARGET_MS): boolean {

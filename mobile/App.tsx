@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -37,7 +38,46 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: "license", label: "License" },
 ];
 
+type ErrorBoundaryState = { message: string };
+
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { message: "" };
+
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    return { message: error instanceof Error ? error.message : String(error) };
+  }
+
+  render() {
+    if (this.state.message) {
+      return (
+        <SafeAreaView style={styles.safe}>
+          <View style={styles.center}>
+            <Text style={styles.error}>Something went wrong.</Text>
+            <Text style={styles.note}>{this.state.message}</Text>
+            <Pressable
+              style={styles.retry}
+              onPress={() => this.setState({ message: "" })}
+              accessibilityRole="button"
+            >
+              <Text style={styles.retryText}>Try again</Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppInner />
+    </ErrorBoundary>
+  );
+}
+
+function AppInner() {
   const store: AppStore = useMemo(() => createAppStore(nativeSecureStore), []);
   const [tab, setTab] = useState<Tab>("coach");
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -48,6 +88,8 @@ export default function App() {
     nonce: 0,
   });
   const practiceNonce = useRef(0);
+  const [coachCapturing, setCoachCapturing] = useState(false);
+  const [practiceRecording, setPracticeRecording] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -115,6 +157,28 @@ export default function App() {
     setTab("practice");
   }, []);
 
+  const selectTab = useCallback(
+    (next: Tab) => {
+      if (next === tab) return;
+      if (tab === "coach" && coachCapturing) {
+        Alert.alert("Stop listening?", "If you leave Coach, listening stops.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Leave", style: "destructive", onPress: () => setTab(next) },
+        ]);
+        return;
+      }
+      if (tab === "practice" && practiceRecording) {
+        Alert.alert("Leave recording?", "If you leave Practice, the recording is lost.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Leave", style: "destructive", onPress: () => setTab(next) },
+        ]);
+        return;
+      }
+      setTab(next);
+    },
+    [tab, coachCapturing, practiceRecording],
+  );
+
   if (loadError) {
     return (
       <SafeAreaView style={styles.safe}>
@@ -143,13 +207,26 @@ export default function App() {
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
         <Text style={styles.title}>Interview Coach</Text>
-        <Text style={styles.licenseLine}>
-          {status.state === "licensed"
-            ? `Licensed: ${status.plan ?? "plan"}`
-            : status.state === "trial"
-              ? `Trial: ${status.daysLeft} days left`
-              : "Trial ended"}
-        </Text>
+        <Pressable
+          style={[styles.licensePill, status.state === "expired" && styles.licensePillWarn]}
+          onPress={() => selectTab("license")}
+          accessibilityRole="button"
+          accessibilityLabel={
+            status.state === "licensed"
+              ? `Licensed: ${status.plan ?? "plan"}. Open License.`
+              : status.state === "trial"
+                ? `Trial: ${status.daysLeft} days left. Open License.`
+                : "Trial ended. Open License."
+          }
+        >
+          <Text style={[styles.licenseLine, status.state === "expired" && styles.licenseLineWarn]}>
+            {status.state === "licensed"
+              ? `Licensed: ${status.plan ?? "plan"}`
+              : status.state === "trial"
+                ? `Trial: ${status.daysLeft} days left`
+                : "Trial ended - Open License"}
+          </Text>
+        </Pressable>
       </View>
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
@@ -157,7 +234,10 @@ export default function App() {
             <Pressable
               key={item.id}
               style={[styles.tab, tab === item.id && styles.tabActive]}
-              onPress={() => setTab(item.id)}
+              onPress={() => selectTab(item.id)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === item.id }}
+              accessibilityLabel={item.label}
             >
               <Text style={[styles.tabText, tab === item.id && styles.tabTextActive]}>
                 {item.label}
@@ -174,6 +254,7 @@ export default function App() {
             entitled={entitled}
             onOpenSettings={() => setTab("settings")}
             onOpenLicense={() => setTab("license")}
+            onCaptureChange={setCoachCapturing}
           />
         ) : null}
         {tab === "practice" ? (
@@ -185,6 +266,7 @@ export default function App() {
             initialQuestion={practiceSeed.question || undefined}
             onOpenLicense={() => setTab("license")}
             onHistoryChanged={setHistory}
+            onRecordingChange={setPracticeRecording}
           />
         ) : null}
         {tab === "history" ? (
@@ -220,14 +302,27 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   title: { fontSize: 20, fontWeight: "700", color: colors.text },
+  licensePill: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 22,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    justifyContent: "center",
+    backgroundColor: colors.soft,
+  },
+  licensePillWarn: { borderColor: colors.accent, backgroundColor: "#dbeafe" },
   licenseLine: { fontSize: 12, color: colors.muted },
+  licenseLineWarn: { color: colors.accent, fontWeight: "600" },
   tabs: { paddingHorizontal: 12, gap: 6, paddingVertical: 6 },
   tab: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
+    borderRadius: 22,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: "center",
     backgroundColor: colors.soft,
   },
   tabActive: { borderColor: colors.accent, backgroundColor: "#dbeafe" },
@@ -236,4 +331,12 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   note: { fontSize: 12, color: colors.muted },
   error: { fontSize: 14, color: colors.error },
+  retry: {
+    borderWidth: 1,
+    borderColor: colors.accent,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  retryText: { fontSize: 14, color: colors.accent, fontWeight: "600" },
 });

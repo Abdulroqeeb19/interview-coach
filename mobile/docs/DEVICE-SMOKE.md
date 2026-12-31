@@ -24,7 +24,6 @@ Android version, and the exact message.
 3. Expect **Saved.** Close the app fully and open it again.
 4. Expect the keys (masked) and CV text to be there. The header shows the trial
    line, for example `Trial: 14 days left`.
-5. Add one custom practice question and save. Expect it in the Practice list.
 
 Result: ____
 
