@@ -252,8 +252,8 @@ function AppInner() {
           <CoachScreen
             settings={settings}
             entitled={entitled}
-            onOpenSettings={() => setTab("settings")}
-            onOpenLicense={() => setTab("license")}
+            onOpenSettings={() => selectTab("settings")}
+            onOpenLicense={() => selectTab("license")}
             onCaptureChange={setCoachCapturing}
           />
         ) : null}
@@ -264,7 +264,7 @@ function AppInner() {
             store={store}
             entitled={entitled}
             initialQuestion={practiceSeed.question || undefined}
-            onOpenLicense={() => setTab("license")}
+            onOpenLicense={() => selectTab("license")}
             onHistoryChanged={setHistory}
             onRecordingChange={setPracticeRecording}
           />

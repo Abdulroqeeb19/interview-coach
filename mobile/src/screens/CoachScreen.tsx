@@ -3,7 +3,7 @@ import { Button, Pressable, ScrollView, Text, TextInput, View } from "react-nati
 import { generateAnswer, type AnswerResult } from "../app/answers";
 import type { AppSettings } from "../app/store";
 import { buildDeepgramUrl } from "../probe/deepgram-url";
-import { looksLikeQuestion } from "../shared/questions";
+import { looksLikeQuestion, questionFromLines } from "../shared/questions";
 import {
   addProbeListener,
   ensureProbePermissions,
@@ -28,24 +28,6 @@ const MAX_CONTEXT_CHARS = 4_000;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * Rebuilds the question from recent transcript lines. A question split over two
- * lines is joined back together, starting at the most recent question-like line.
- */
-function questionFromLines(lines: string[]): string {
-  const tail = lines.map((line) => line.trim()).filter(Boolean).slice(-6);
-  if (tail.length === 0) return "";
-  let start = tail.length - 1;
-  for (let i = tail.length - 1; i >= 0; i -= 1) {
-    const line = tail[i];
-    if (line && looksLikeQuestion(line)) {
-      start = i;
-      break;
-    }
-  }
-  return tail.slice(start).join(" ");
 }
 
 export function CoachScreen({

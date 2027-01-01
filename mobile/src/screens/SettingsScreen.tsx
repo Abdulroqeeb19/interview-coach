@@ -77,7 +77,12 @@ export function SettingsScreen({ settings, onSave }: Props) {
         <Button title={saving ? "Saving..." : "Save settings"} onPress={save} disabled={saving} />
       </View>
       {message ? (
-        <Text style={message === "Saved." ? common.success : common.error}>{message}</Text>
+        <Text
+          style={message === "Saved." ? common.success : common.error}
+          accessibilityLiveRegion="polite"
+        >
+          {message}
+        </Text>
       ) : null}
       <Text style={common.note}>
         Keys and CV are stored encrypted with Android Keystore on this phone. They are never

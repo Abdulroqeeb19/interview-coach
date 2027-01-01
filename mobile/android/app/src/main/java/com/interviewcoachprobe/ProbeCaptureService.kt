@@ -28,6 +28,8 @@ class ProbeCaptureService : Service() {
       val channelId = "audio_capture"
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val manager = getSystemService(NotificationManager::class.java)
+        // Older builds used the probe_capture id. Delete it so no stale channel stays in Settings.
+        manager.deleteNotificationChannel("probe_capture")
         if (manager.getNotificationChannel(channelId) == null) {
           manager.createNotificationChannel(
             NotificationChannel(channelId, "Interview Coach", NotificationManager.IMPORTANCE_LOW),

@@ -4,6 +4,8 @@ import {
   buildPracticeSession,
   buildPracticeTranscript,
   scorePracticeAnswer,
+  takeAfterScore,
+  type PracticeTake,
 } from "../app/practice";
 import type { AppSettings, AppStore } from "../app/store";
 import { buildDeepgramUrl } from "../probe/deepgram-url";
@@ -17,8 +19,8 @@ import {
 import { formatElapsed } from "../shared/format";
 import {
   PRACTICE_QUESTIONS,
-  PRACTICE_MAX_MS,
   isOverTarget,
+  reachedPracticeLimit,
   MAX_PRACTICE_QUESTION_CHARS,
 } from "../shared/practice";
 import type { ErrorInfo, PracticeSession } from "../shared/types";
@@ -61,11 +63,7 @@ export function PracticeScreen({
   const [status, setStatus] = useState("");
   const [error, setError] = useState<ErrorInfo | null>(null);
   const [session, setSession] = useState<PracticeSession | null>(null);
-  const [lastTake, setLastTake] = useState<{
-    question: string;
-    transcript: string;
-    durationMs: number;
-  } | null>(null);
+  const [lastTake, setLastTake] = useState<PracticeTake | null>(null);
 
   const finalsRef = useRef<string[]>([]);
   const interimRef = useRef("");
@@ -198,7 +196,7 @@ export function PracticeScreen({
         if (!startedAtRef.current) return;
         const elapsed = Date.now() - startedAtRef.current;
         setElapsedMs(elapsed);
-        if (elapsed >= PRACTICE_MAX_MS) {
+        if (reachedPracticeLimit(elapsed)) {
           setStatus("Recording stopped at the 5-minute limit.");
           void stopRef.current();
         }
@@ -208,8 +206,7 @@ export function PracticeScreen({
     }
   }, [question, reset]);
 
-  const scoreTake = useCallback(
-    async (take: { question: string; transcript: string; durationMs: number }) => {
+  const scoreTake = useCallback(async (take: PracticeTake) => {
       setError(null);
       setPhase("scoring");
       const result = await scorePracticeAnswer({
@@ -218,14 +215,15 @@ export function PracticeScreen({
         groqKey: settingsRef.current.groqKey,
         entitled: entitledRef.current,
       });
+      const kept = takeAfterScore(result, take);
       if (!result.ok) {
         // Keep the take so the user can retry without speaking again.
-        setLastTake(take);
+        setLastTake(kept);
         setError(result.error);
         setPhase("idle");
         return;
       }
-      setLastTake(null);
+      setLastTake(kept);
       const next = buildPracticeSession(
         take.question,
         take.transcript,

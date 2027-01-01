@@ -31,6 +31,10 @@ export const PRACTICE_MAX_MS = 5 * 60 * 1_000;
 export function isOverTarget(elapsedMs: number, targetMs = PRACTICE_TARGET_MS): boolean {
   return Math.max(0, elapsedMs) >= targetMs;
 }
+/** True once a recording has reached the automatic stop limit. */
+export function reachedPracticeLimit(elapsedMs: number, maxMs = PRACTICE_MAX_MS): boolean {
+  return Math.max(0, elapsedMs) >= maxMs;
+}
 export const MAX_PRACTICE_ANSWER_CHARS = 4_000;
 export const MAX_FOLLOW_UP_CHARS = 200;
 export const MAX_PRACTICE_DURATION_MS = 60 * 60 * 1_000;
