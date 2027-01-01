@@ -6,8 +6,10 @@ The desktop Electron app stays in the repository root. This folder does not chan
 
 ## What is in this build
 
-- `src/shared/` is a copy of the desktop `src/shared/*.ts` files (including tests),
-  copied unchanged from desktop commit `d3da15ec904f9f503d49066b4fc73f64b0dc2c66`.
+- `src/shared/` is based on the desktop `src/shared/*.ts` files from desktop commit
+  `d3da15ec904f9f503d49066b4fc73f64b0dc2c66`, with small Android additions:
+  `PRACTICE_MAX_MS` and `reachedPracticeLimit` in `practice.ts`, and
+  `questionFromLines` in `questions.ts`.
 - **Coach tab**: live transcript and three grounded answer bullets from Groq. The
   source can be the phone microphone or other-app audio (Android 10+ with the
   system screen-capture consent). It detects a question with the shared rules,
@@ -84,8 +86,8 @@ cd android
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Build for a phone without Metro (bundles the JS; signed with the debug key, not
-for release to users):
+Build for a phone without Metro (bundles the JS; needs a release key, see
+below):
 
 ```bash
 cd mobile/android
@@ -100,7 +102,8 @@ The release build uses R8 to shrink code and resources, and includes only the
 
 ## Release signing and version
 
-Without a release key, the release build uses the debug keystore. To make a real
+The release build fails when the release key is not set, so a debug-signed APK is
+never named as a release. Debug builds still use the debug keystore. To make a real
 release key once:
 
 ```bash
@@ -118,7 +121,7 @@ INTERVIEWCOACH_RELEASE_KEY_ALIAS=interview-coach
 INTERVIEWCOACH_RELEASE_KEY_PASSWORD=your-key-password
 ```
 
-The release build signs with that key when the file exists. Keep the key file safe:
+The release build uses that key when the file exists. Keep the key file safe:
 later updates must use the same key. Raise `versionCode` in
 `android/app/build.gradle` for each release. The current version is `2`
 (`0.2.0`).

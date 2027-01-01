@@ -67,6 +67,7 @@ export function LicenseScreen({ status, tokenSaved, onActivate }: Props) {
         value={token}
         onChangeText={setToken}
         placeholder="Paste an IC1... license key"
+        accessibilityLabel="License key"
         autoCapitalize="none"
         autoCorrect={false}
         multiline
@@ -74,7 +75,11 @@ export function LicenseScreen({ status, tokenSaved, onActivate }: Props) {
       <View style={common.row}>
         <Button title={busy ? "Checking..." : "Activate license"} onPress={activate} disabled={busy} />
       </View>
-      {message ? <Text style={ok ? common.success : common.error}>{message}</Text> : null}
+      {message ? (
+        <Text style={ok ? common.success : common.error} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      ) : null}
 
       <Text style={common.note}>
         A new install starts a 14-day trial. The key is checked offline on this phone with an

@@ -7,7 +7,7 @@ import {
   MAX_TRANSCRIPT_CHARS,
 } from "./prompts";
 
-const FIRST_TOKEN_MS = 10_000;
+/** One limit for the whole reply. Groq sends the full answer at once, not word by word. */
 const TOTAL_MS = 30_000;
 
 export type AnswerResult =
@@ -105,10 +105,6 @@ export async function generateAnswer(input: GenerateAnswerInput): Promise<Answer
   const doFetch = input.fetchImpl ?? fetch;
   const controller = new AbortController();
   let timedOut = false;
-  const firstTimer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, FIRST_TOKEN_MS);
   const totalTimer = setTimeout(() => {
     timedOut = true;
     controller.abort();
@@ -152,7 +148,6 @@ export async function generateAnswer(input: GenerateAnswerInput): Promise<Answer
     const bullets = answerLines(text).slice(0, 3);
     return { ok: true, question: asked, text, bullets };
   } catch {
-    clearTimeout(firstTimer);
     clearTimeout(totalTimer);
     if (timedOut) {
       return {
@@ -175,7 +170,6 @@ export async function generateAnswer(input: GenerateAnswerInput): Promise<Answer
       },
     };
   } finally {
-    clearTimeout(firstTimer);
     clearTimeout(totalTimer);
   }
 }

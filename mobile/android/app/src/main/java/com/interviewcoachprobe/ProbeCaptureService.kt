@@ -25,12 +25,14 @@ class ProbeCaptureService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      val channelId = "probe_capture"
+      val channelId = "audio_capture"
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val manager = getSystemService(NotificationManager::class.java)
+        // Older builds used the probe_capture id. Delete it so no stale channel stays in Settings.
+        manager.deleteNotificationChannel("probe_capture")
         if (manager.getNotificationChannel(channelId) == null) {
           manager.createNotificationChannel(
-            NotificationChannel(channelId, "Audio probe", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(channelId, "Interview Coach", NotificationManager.IMPORTANCE_LOW),
           )
         }
       }

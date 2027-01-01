@@ -57,7 +57,18 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
+
+/**
+ * Release signing key. Set these in ~/.gradle/gradle.properties or as environment
+ * variables. When they are missing, a release build fails. Debug builds are not affected.
+ */
+def releaseStoreFile = findProperty("INTERVIEWCOACH_RELEASE_STORE_FILE") ?: System.getenv("INTERVIEWCOACH_RELEASE_STORE_FILE")
+def releaseStorePassword = findProperty("INTERVIEWCOACH_RELEASE_STORE_PASSWORD") ?: System.getenv("INTERVIEWCOACH_RELEASE_STORE_PASSWORD")
+def releaseKeyAlias = findProperty("INTERVIEWCOACH_RELEASE_KEY_ALIAS") ?: System.getenv("INTERVIEWCOACH_RELEASE_KEY_ALIAS")
+def releaseKeyPassword = findProperty("INTERVIEWCOACH_RELEASE_KEY_PASSWORD") ?: System.getenv("INTERVIEWCOACH_RELEASE_KEY_PASSWORD")
+def hasReleaseKeystore = releaseStoreFile && file(releaseStoreFile).exists() &&
+    releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -72,6 +83,19 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+gradle.taskGraph.whenReady { graph ->
+    def wantsRelease = graph.allTasks.any { task ->
+        task.project == project && task.name.toLowerCase().contains("release")
+    }
+    if (wantsRelease && !hasReleaseKeystore) {
+        throw new GradleException(
+            "Release signing key is missing. Set INTERVIEWCOACH_RELEASE_STORE_FILE, " +
+            "INTERVIEWCOACH_RELEASE_STORE_PASSWORD, INTERVIEWCOACH_RELEASE_KEY_ALIAS and " +
+            "INTERVIEWCOACH_RELEASE_KEY_PASSWORD in ~/.gradle/gradle.properties or as environment variables.",
+        )
+    }
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -82,8 +106,8 @@ android {
         applicationId "com.interviewcoachprobe"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "0.1.0-phase0"
+        versionCode 2
+        versionName "0.2.0"
     }
     signingConfigs {
         debug {
@@ -92,16 +116,23 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            if (hasReleaseKeystore) {
+                storeFile file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
+            shrinkResources enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }

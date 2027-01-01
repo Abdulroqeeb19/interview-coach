@@ -8,6 +8,20 @@ import { buildScoreMessages, GROQ_MODEL, GROQ_URL } from "./prompts";
 
 const SCORE_MS = 30_000;
 
+export type PracticeTake = {
+  question: string;
+  transcript: string;
+  durationMs: number;
+};
+
+/**
+ * Keeps the spoken take when scoring fails, so a retry sends the same transcript
+ * again without recording. A successful score clears it.
+ */
+export function takeAfterScore(result: ScoreResult, take: PracticeTake): PracticeTake | null {
+  return result.ok ? null : take;
+}
+
 export type ScoreResult =
   | { ok: true; feedback: PracticeFeedback }
   | { ok: false; error: ErrorInfo };

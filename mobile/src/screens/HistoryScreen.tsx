@@ -1,5 +1,5 @@
 import React from "react";
-import { Button, ScrollView, Text, View } from "react-native";
+import { Alert, Button, ScrollView, Text, View } from "react-native";
 import { averageScore } from "../shared/practice";
 import { formatElapsed } from "../shared/format";
 import type { PracticeSession } from "../shared/types";
@@ -16,6 +16,13 @@ function dateText(ms: number): string {
   return new Date(ms).toLocaleString();
 }
 
+function confirm(title: string, message: string, action: string, onConfirm: () => void) {
+  Alert.alert(title, message, [
+    { text: "Cancel", style: "cancel" },
+    { text: action, style: "destructive", onPress: onConfirm },
+  ]);
+}
+
 export function HistoryScreen({ sessions, onDelete, onClear, onPracticeFollowUp }: Props) {
   return (
     <ScrollView contentContainerStyle={common.container}>
@@ -29,7 +36,17 @@ export function HistoryScreen({ sessions, onDelete, onClear, onPracticeFollowUp 
         <Text style={common.note}>No practice sessions yet.</Text>
       ) : (
         <View style={common.row}>
-          <Button title="Clear all" onPress={onClear} />
+          <Button
+            title="Clear all"
+            onPress={() =>
+              confirm(
+                "Clear practice history?",
+                "This removes all saved sessions from this phone. It cannot be undone.",
+                "Clear all",
+                onClear,
+              )
+            }
+          />
         </View>
       )}
 
@@ -56,7 +73,17 @@ export function HistoryScreen({ sessions, onDelete, onClear, onPracticeFollowUp 
                 onPress={() => onPracticeFollowUp(session.feedback.followUp)}
               />
             ) : null}
-            <Button title="Delete" onPress={() => onDelete(session.id)} />
+            <Button
+              title="Delete"
+              onPress={() =>
+                confirm(
+                  "Delete this session?",
+                  "This removes the session from this phone. It cannot be undone.",
+                  "Delete",
+                  () => onDelete(session.id),
+                )
+              }
+            />
           </View>
         </View>
       ))}

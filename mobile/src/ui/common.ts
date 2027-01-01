@@ -44,12 +44,14 @@ export const common = StyleSheet.create({
   chip: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    borderRadius: 22,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: "center",
     backgroundColor: colors.soft,
   },
   chipActive: { borderColor: colors.accent, backgroundColor: "#dbeafe" },
-  chipText: { fontSize: 12, color: colors.text },
+  chipText: { fontSize: 13, color: colors.text },
   chipTextActive: { color: colors.accent, fontWeight: "600" },
 });

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buildPracticeSession, buildPracticeTranscript, newSessionId } from "./practice";
+import {
+  buildPracticeSession,
+  buildPracticeTranscript,
+  newSessionId,
+  scorePracticeAnswer,
+  takeAfterScore,
+} from "./practice";
 import { buildAnswerMessages, buildScoreMessages } from "./prompts";
+import { PRACTICE_MAX_MS, reachedPracticeLimit } from "../shared/practice";
 
 describe("practice helpers", () => {
   it("joins final lines and the interim tail into one answer", () => {
@@ -54,5 +61,64 @@ describe("prompt builders", () => {
     expect(messages[0]?.content).toContain("Reply with JSON only");
     expect(messages[1]?.content).toContain("Why this role?");
     expect(messages[1]?.content).toContain("I like the mission.");
+  });
+});
+
+describe("practice recording limit", () => {
+  it("stops recording at 5 minutes", () => {
+    expect(PRACTICE_MAX_MS).toBe(5 * 60 * 1_000);
+    expect(reachedPracticeLimit(0)).toBe(false);
+    expect(reachedPracticeLimit(PRACTICE_MAX_MS - 1)).toBe(false);
+    expect(reachedPracticeLimit(PRACTICE_MAX_MS)).toBe(true);
+    expect(reachedPracticeLimit(PRACTICE_MAX_MS + 1_000)).toBe(true);
+    expect(reachedPracticeLimit(-1)).toBe(false);
+  });
+});
+
+describe("practice retry scoring", () => {
+  const take = {
+    question: "Tell me about yourself.",
+    transcript: "I build tools. I shipped version two.",
+    durationMs: 42_000,
+  };
+  const feedback = {
+    clarity: 4,
+    structure: 4,
+    evidence: 3,
+    brevity: 5,
+    improvement: "Add one number.",
+    followUp: "Which tool mattered most?",
+  };
+
+  it("keeps the same transcript when scoring fails and resends it on retry", async () => {
+    const failed = await scorePracticeAnswer({
+      question: take.question,
+      answer: take.transcript,
+      groqKey: "gsk-test",
+      entitled: true,
+      fetchImpl: (() => Promise.resolve({ ok: false, status: 503 } as Response)) as unknown as typeof fetch,
+    });
+    expect(failed.ok).toBe(false);
+    expect(takeAfterScore(failed, take)).toEqual(take);
+
+    let sentBody = "";
+    const retried = await scorePracticeAnswer({
+      question: take.question,
+      answer: take.transcript,
+      groqKey: "gsk-test",
+      entitled: true,
+      fetchImpl: ((_url: unknown, init?: RequestInit) => {
+        sentBody = String(init?.body ?? "");
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ choices: [{ message: { content: JSON.stringify(feedback) } }] }),
+        } as Response);
+      }) as unknown as typeof fetch,
+    });
+    expect(retried.ok).toBe(true);
+    expect(takeAfterScore(retried, take)).toBeNull();
+    expect(sentBody).toContain("I build tools. I shipped version two.");
+    expect(sentBody).toContain("Tell me about yourself.");
   });
 });
